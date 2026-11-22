@@ -2,6 +2,15 @@
  "version": 1,
  "weeks": [
   {
+   "weekStart": "2026-11-23",
+   "week": "第六週",
+   "weekTitle": "",
+   "training": "秋季國際長老及負責弟兄訓練信息 第六週",
+   "days": {},
+   "by": "taipei",
+   "hash": "8ee6ecab"
+  },
+  {
    "weekStart": "2026-11-16",
    "week": "第五週",
    "weekTitle": "過享受恩典的生活，使神喜悅",
@@ -189,16 +198,14 @@
   "fallback": "https://churchintamsui.wixsite.com/index/morning-revival",
   "taipei": {
    "ok": true,
-   "range": "11/16～11/22",
-   "week": "第五週",
-   "title": "秋季國際長老及負責弟兄訓練信息 第五週"
+   "range": "11/23～11/29",
+   "week": "第六週",
+   "title": "秋季國際長老及負責弟兄訓練信息 第六週"
   },
   "tamsui": {
-   "ok": true,
-   "week": "第五週",
-   "weekTitle": "過享受恩典的生活，使神喜悅"
+   "ok": false
   },
-  "match": true,
+  "match": null,
   "diff": [],
   "warnings": []
  }
