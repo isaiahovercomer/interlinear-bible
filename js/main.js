@@ -11,10 +11,11 @@ import { initPicker, openPicker, close as closePicker, isOpen as pickerOpen } fr
 import { initSearch, run as runSearch } from './search.js';
 import { renderSettings } from './views.js';
 import { initPrimer, renderPrimer } from './primer.js';
-import { renderNotes, initNotes } from './notesview.js';
+import { renderNotes, initNotes, showFilter } from './notesview.js';
 import { initHome, homeReady, renderHome, lastRead, DEFAULT_START, dailyReady } from './home.js';
 import { initTour, maybeStartTour, tourActive } from './tour.js';
 import { maybeInstallPrompt } from './install.js';
+import { initHighlight, setTab as hlTab, barOpen as hlOpen } from './highlight.js';
 import { $, $$, h, transition, toast } from './util.js';
 
 // ?install=1（LINE 圖卡「加到手機主畫面」）：一打開就顯示加到主畫面的提示，這次不跑教學
@@ -27,7 +28,7 @@ const deepLink = parseKey(location.hash.slice(1));
 // ---------- bars ----------
 function showBars() { tabbar.classList.remove('hide'); }
 function hideBars() {
-  if (tab !== 'read' || sheet.open || $('#selbar').classList.contains('show')) return;
+  if (tab !== 'read' || sheet.open || hlOpen() || $('#selbar').classList.contains('show')) return; // 畫重點工具列開著：底欄留著
   tabbar.classList.add('hide');
 }
 
@@ -44,6 +45,7 @@ function showTab(name) {
     b.classList.toggle('active', on);
     on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   }
+  hlTab(name);
   if (name === 'settings') renderSettings();
   if (name === 'notes') renderNotes();
   if (name === 'home') renderHome();
@@ -101,6 +103,7 @@ async function boot() {
   reader.setHooks({ showBars, hideBars, onChapter, navigate, openPicker: () => openPicker(reader.current()) });
   initSearch({ onNavigate: navigate });
   initNotes({ onNavigate: navigate });
+  initHighlight({ openNotebook: () => { showFilter('highlight'); setTab('notes'); }, tab: () => tab });
   initHome({ onNavigate: navigate, onTab: setTab });
   initPrimer({ onNavigate: navigate });
   initTour({ setTab, tab: () => tab, toast, chapter: () => reader.current() || lastRead() || DEFAULT_START, daily: dailyReady });

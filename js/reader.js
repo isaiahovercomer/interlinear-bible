@@ -13,6 +13,7 @@ import { openEditor } from './editor.js';
 import { syntaxView, syntaxVerses } from './syntax.js';
 import { icon } from './icons.js';
 import { shotAndShare, fileSafe } from './shot.js';
+import { lineMarks } from './highlight.js';
 import { out as zhOut } from './zh.js';
 import { haltPronunciation } from './speech.js';
 import { bindVerseSpeech, verseSayButton, stopVerseSpeech, VERSE_SPEECH_NOTE } from './verse-speech.js';
@@ -614,10 +615,12 @@ function selectionBlocks() {
   ns.forEach((n, i) => {
     if (i) b.push({ rule: true });
     const o = oMap.get(n);
-    if (o) b.push({ text: `${n} ${verseText(o)}`, size: heb ? 21 : 18, font: heb ? 'hbo' : 'grc', dir: heb ? 'rtl' : null, lh: 1.7, gap: 8 });
+    // 畫了重點的行：用畫面上的文字＋重點位置（js/highlight.js），截圖裡照樣畫出來
+    const withMarks = (id, text) => { const hm = lineMarks(n, id); if (!hm) return { text: `${n} ${text}` }; const pre = `${n} `.length; return { text: `${n} ${hm.text}`, marks: hm.marks.map(x => ({ ...x, s: x.s + pre, e: x.e + pre })) }; };
+    if (o) b.push({ ...withMarks('orig', verseText(o)), size: heb ? 21 : 18, font: heb ? 'hbo' : 'grc', dir: heb ? 'rtl' : null, lh: 1.7, gap: 8 });
     for (const [v, map] of tMaps) {
       const t = map.get(n);
-      if (t) b.push({ text: `${n} ${verseText(t)}`, size: 16, font: 'serif', lh: 1.65, gap: 6 }, { text: v.abbr || v.name || '', size: 11, font: 'ui', color: 'muted', gap: 0 });
+      if (t) b.push({ ...withMarks(v.id, verseText(t)), size: 16, font: 'serif', lh: 1.65, gap: 6 }, { text: v.abbr || v.name || '', size: 11, font: 'ui', color: 'muted', gap: 0 });
     }
   });
   return b;

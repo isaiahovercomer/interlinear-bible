@@ -19,7 +19,7 @@ import { syntaxVerses } from './syntax.js';
 import { canSpeak } from './speech.js';
 
 const KEY = 'il.tour';
-export const TOUR_VERSION = 3; // 新增步驟時加 1，並在新步驟標 since: TOUR_VERSION
+export const TOUR_VERSION = 4; // 新增步驟時加 1，並在新步驟標 since: TOUR_VERSION（4：畫重點）
 const PAD = 6;          // spotlight padding around the target (px)
 const GAP = 14;         // spotlight ↔ bubble
 const EDGE = 12;        // bubble ↔ viewport edge
@@ -88,6 +88,8 @@ const STEPS = [
     title: '句法圖示與顏色', text: '原文行末的小樹圖示表示這節有句法分析，點它打開句法圖。顏色區分主詞、動詞／述語、受詞、補語、修飾語／副詞和連接詞；點圖中的字，經文裡的字也用同一個顏色標出。圖示可以在設定裡關閉。' },
   { id: 'select', view: 'read', select: true, target: () => $('#selbar.show'),
     title: '書籤與筆記', text: '點節號選取經文，下方工具列可以複製、分享、截圖成圖片、加書籤或寫筆記；書籤筆記都收在「書籤筆記」分頁。' },
+  { id: 'highlight', view: 'read', since: 4, target: () => $('#hl-fab'),
+    title: '畫重點', text: '讀經頁右下角這支筆：點開工具列，左右劃過經文就畫重點（多種顏色、筆觸、透明度，自動對齊整個詞），還有橡皮擦、復原、截圖（畫的重點會一起畫進圖裡）。點畫過的重點可換色、加註記；重點收在「書籤筆記」分頁的「重點」，可以匯出備份。' },
   { id: 'theme', view: 'settings', target: () => $('#settings-body .seg'),
     title: '主題', text: '暖白、淺色、深色、OLED 純黑、羊皮紙，依光線挑一個。' },
   { id: 'zh', view: 'settings', target: () => $('#settings-body .zh-seg'),

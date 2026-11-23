@@ -3,10 +3,14 @@
 //   {id, kind:'bookmark'|'note', refs:['John.3.16',…], text, color, created, updated}
 // `refs` has a multiEntry index so the reader can ask "what is marked in this chapter".
 // Export / import is plain JSON ({format:'interlinear-notes', v:1, items:[…]}).
+// 畫重點（js/highlight.js）也存在同一個 store：kind:'highlight'，refs 只有一節，另有
+//   line（'orig' 或譯本 id）、s/e（該行文字的位置）、c（重點顏色）、t（筆觸）、a（透明度）、L（當時該行長度）、
+//   text（畫到的原文，筆記本顯示用）、note（註記）。書籤筆記的 color 不用（null）。匯出／匯入一起帶。
 import { BOOK } from './books.js';
+import { COLORS as HL_COLORS, STYLES as HL_STYLES } from './hlcore.js';
 
 export const COLORS = { red: '紅', yellow: '黃', green: '綠', blue: '藍', purple: '紫' };
-export const KINDS = { bookmark: '書籤', note: '筆記' };
+export const KINDS = { bookmark: '書籤', note: '筆記', highlight: '重點' };
 export const FORMAT = 'interlinear-notes';
 const MAX_TEXT = 20000;
 
@@ -90,6 +94,7 @@ export async function chapterMarks(book, ch) {
   const items = await tx('readonly', s => s.index('refs').getAll(IDBKeyRange.bound(pre, pre + '￿')));
   const out = new Map();
   for (const it of items) {
+    if (it.kind === 'highlight') continue; // 重點畫在字上，不在節號上標記
     for (const k of it.refs) {
       if (!k.startsWith(pre)) continue;
       const n = +k.slice(pre.length);
@@ -100,6 +105,19 @@ export async function chapterMarks(book, ch) {
     }
   }
   return out;
+}
+
+/** 一章的所有重點（kind:'highlight'） */
+export async function chapterHighlights(book, ch) {
+  const pre = `${book}.${ch}.`;
+  const items = await tx('readonly', s => s.index('refs').getAll(IDBKeyRange.bound(pre, pre + '\uffff')));
+  return items.filter(x => x.kind === 'highlight');
+}
+/** 一次寫入多筆、刪除多筆（同一個交易），再通知畫面 */
+export async function writeBatch(puts = [], dels = []) {
+  if (!puts.length && !dels.length) return;
+  await tx('readwrite', s => { for (const o of puts) s.put(o); for (const id of dels) s.delete(id); });
+  changed();
 }
 
 // ---------- sorting ----------
@@ -140,6 +158,18 @@ export function validateItem(o) {
   if (o.updated != null && !num(o.updated)) return 'updated 不是時間';
   if (o.id != null && (typeof o.id !== 'string' || o.id.length > 100)) return 'id 不正確';
   const created = o.created ?? o.updated ?? Date.now();
+  if (o.kind === 'highlight') {
+    const int = (x) => Number.isInteger(x) && x >= 0 && x < 1e6;
+    if (o.refs.length !== 1) return '重點只能對應一節';
+    if (typeof o.line !== 'string' || !o.line || o.line.length > 40) return 'line 不正確';
+    if (!int(o.s) || !int(o.e) || o.e <= o.s) return 's／e 不正確';
+    if (!HL_COLORS.some(x => x[0] === o.c)) return `重點顏色不正確（${String(o.c).slice(0, 20)}）`;
+    if (!HL_STYLES.some(x => x[0] === o.t)) return `筆觸不正確（${String(o.t).slice(0, 20)}）`;
+    if (o.note != null && (typeof o.note !== 'string' || o.note.length > MAX_TEXT)) return 'note 不正確';
+    return { id: o.id || uid(), kind: 'highlight', refs: [...o.refs], line: o.line, s: o.s, e: o.e, c: o.c, t: o.t,
+      a: typeof o.a === 'number' && o.a > 0 && o.a <= 1 ? o.a : 0.4, L: int(o.L) ? o.L : null, text: o.text || '',
+      ...(o.note ? { note: o.note } : {}), color: null, created, updated: o.updated ?? created };
+  }
   return { id: o.id || uid(), kind: o.kind, refs: [...o.refs], text: o.text || '', color: o.color || null, created, updated: o.updated ?? created };
 }
 
@@ -156,7 +186,7 @@ export async function importJSON(data) {
   const res = { added: 0, updated: 0, duplicates: 0, invalid: [] };
   const existing = await listItems();
   const byId = new Map(existing.map(x => [x.id, x]));
-  const sig = (x) => `${x.kind}|${x.refs.join(',')}|${x.kind === 'note' ? x.text.trim() : ''}`;
+  const sig = (x) => `${x.kind}|${x.refs.join(',')}|${x.kind === 'note' ? x.text.trim() : x.kind === 'highlight' ? `${x.line}|${x.s}|${x.e}` : ''}`;
   const sigs = new Set(existing.map(sig));
   const writes = [];
   data.items.forEach((raw, index) => {

@@ -6,6 +6,8 @@ import { refRangeLabel } from './ref.js';
 import { spring, reducedMotion } from './spring.js';
 import { h, $, toast } from './util.js';
 import { icon } from './icons.js';
+import { lineLabel, editItemNote } from './highlight.js';
+import { BOOK } from './books.js';
 
 const root = $('#notes-list');
 const PREF = 'il.notesView';
@@ -15,6 +17,8 @@ const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref));
 
 let navigate = () => {};
 export function initNotes({ onNavigate }) { navigate = onNavigate; }
+/** 畫重點工具列的「筆記本」：直接篩選「重點」 */
+export function showFilter(f) { pref.filter = f; savePref(); }
 
 const fmtDate = (t) => new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' });
 
@@ -27,7 +31,7 @@ export async function renderNotes() {
       type: 'button', role: 'radio', 'aria-checked': String(pref[key] === id), ['data-' + key]: id,
       onclick: () => { pref[key] = id; savePref(); renderNotes(); },
     }, text)));
-  const counts = { bookmark: items.filter(x => x.kind === 'bookmark').length, note: items.filter(x => x.kind === 'note').length };
+  const counts = { bookmark: items.filter(x => x.kind === 'bookmark').length, note: items.filter(x => x.kind === 'note').length, highlight: items.filter(x => x.kind === 'highlight').length };
 
   let lastBook = null;
   const list = h('ol.nlist', { 'aria-label': '書籤與筆記' });
@@ -43,8 +47,8 @@ export async function renderNotes() {
   root.replaceChildren(
     h('div.ntools',
       seg('sort', { book: '依經卷', time: '依時間' }, '排序'),
-      seg('filter', { all: `全部 ${items.length}`, bookmark: `書籤 ${counts.bookmark}`, note: `筆記 ${counts.note}` }, '篩選')),
-    shown.length ? list : h('p.hint.nempty', items.length ? '沒有符合篩選的項目。' : '還沒有書籤或筆記。在讀經頁點節號選取經文，再按膠囊工具列的「書籤」或「筆記」。'),
+      seg('filter', { all: `全部 ${items.length}`, bookmark: `書籤 ${counts.bookmark}`, note: `筆記 ${counts.note}`, highlight: `重點 ${counts.highlight}` }, '篩選')),
+    shown.length ? list : h('p.hint.nempty', items.length ? (pref.filter === 'highlight' ? '還沒有畫重點。在讀經頁按右下角的筆，左右劃過經文就能畫。' : '沒有符合篩選的項目。') : '還沒有書籤或筆記。在讀經頁點節號選取經文，再按膠囊工具列的「書籤」或「筆記」；按右下角的筆可以畫重點。'),
     h('div.nio',
       h('button.press.nbtn', { type: 'button', id: 'notes-export', onclick: doExport, disabled: !items.length }, '匯出 JSON'),
       h('label.press.nbtn', { role: 'button', tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } },
@@ -54,6 +58,7 @@ export async function renderNotes() {
 addEventListener('notes:changed', () => { if (!document.getElementById('view-notes').hidden) renderNotes(); });
 
 function row(it) {
+  if (it.kind === 'highlight') return hlRow(it);
   const label = refRangeLabel(it.refs);
   const fg = h('div.nfg',
     h('a.nmain', { href: '#' + it.refs[0], 'data-ref': it.refs[0], draggable: 'false' },
@@ -64,6 +69,28 @@ function row(it) {
         h('small.date', fmtDate(it.updated))),
       it.text ? h('span.ntext', it.text) : null),
     h('button.press.nedit', { type: 'button', 'aria-label': `編輯 ${label}`, onclick: () => openEditor({ item: it, refs: it.refs }) }, icon('edit')),
+    h('button.press.ndel', { type: 'button', 'aria-label': `刪除 ${label}`, onclick: (e) => del(e.currentTarget.closest('li'), it) }, icon('close')));
+  const li = h('li.nrow', { 'data-id': it.id, 'data-kind': it.kind }, h('div.nunder', { 'aria-hidden': 'true' }, '刪除'), fg);
+  swipe(li, fg, it);
+  return li;
+}
+
+// 重點：畫到的經文（同樣的顏色筆觸）、哪一行、註記
+function hlRow(it) {
+  const label = refRangeLabel(it.refs);
+  const m = h(`mark.hlm.hlm-${it.t}`, { 'data-c': it.c }, it.text || '');
+  m.style.setProperty('--ha', String(it.a));
+  const heb = it.line === 'orig' && BOOK[it.refs[0].split('.')[0]]?.testament === 'OT';
+  const qlang = it.line === 'orig' ? { lang: heb ? 'hbo' : 'grc', dir: heb ? 'rtl' : null } : {};
+  const fg = h('div.nfg',
+    h('a.nmain', { href: '#' + it.refs[0], 'data-ref': it.refs[0], draggable: 'false' },
+      h('span.nhead',
+        h('i.nkind', { 'data-kind': 'highlight', 'data-c': it.c, 'aria-label': KINDS.highlight }),
+        h('b', label), h('small.nline', lineLabel(it.line)),
+        h('small.date', fmtDate(it.updated))),
+      h('span.ntext.nquote', qlang, m),
+      it.note ? h('span.ntext.nnote', it.note) : null),
+    h('button.press.nedit', { type: 'button', 'aria-label': `註記 ${label}`, onclick: () => editItemNote(it) }, icon('edit')),
     h('button.press.ndel', { type: 'button', 'aria-label': `刪除 ${label}`, onclick: (e) => del(e.currentTarget.closest('li'), it) }, icon('close')));
   const li = h('li.nrow', { 'data-id': it.id, 'data-kind': it.kind }, h('div.nunder', { 'aria-hidden': 'true' }, '刪除'), fg);
   swipe(li, fg, it);

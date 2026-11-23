@@ -67,6 +67,57 @@ function wrap(ctx, text, maxW) {
   return lines;
 }
 
+// 有畫重點的行（block.marks = [{s, e, rgb, a, t}]，js/highlight.js）：記住每個字的位置，才畫得出重點
+const MTOK = new RegExp(`[${CJK}]|\\s+|[^\\s${CJK}]+`, 'g');
+const NO_LINE_START = /^[，。、；：？！」』）》〉】,.;:!?)\]”’…—]/;
+function wrapMarked(ctx, text, maxW) {
+  const lines = [];
+  let line = [], x = 0;
+  for (const m of String(text).matchAll(MTOK)) {
+    const t = m[0], blank = /^\s+$/.test(t), w = ctx.measureText(t).width;
+    if (x + w > maxW && line.length) {
+      if (blank) { lines.push(line); line = []; x = 0; continue; }
+      if (!NO_LINE_START.test(t)) { lines.push(line); line = []; x = 0; }
+    }
+    if (!line.length && blank) continue;
+    line.push({ t, s: m.index, e: m.index + t.length, x, w });
+    x += w;
+  }
+  if (line.length) lines.push(line);
+  return lines;
+}
+/** 一行裡每筆重點的範圍（從行首量起的 x0–x1） */
+function markRuns(ctx, units, marks) {
+  const out = [];
+  for (const mk of marks) {
+    let x0 = Infinity, x1 = -Infinity;
+    for (const u of units) {
+      if (u.e <= mk.s || u.s >= mk.e || /^\s+$/.test(u.t)) continue;
+      const a = Math.max(mk.s, u.s) - u.s, b = Math.min(mk.e, u.e) - u.s;
+      x0 = Math.min(x0, u.x + (a ? ctx.measureText(u.t.slice(0, a)).width : 0));
+      x1 = Math.max(x1, u.x + (b < u.t.length ? ctx.measureText(u.t.slice(0, b)).width : u.w));
+    }
+    if (x1 > x0) out.push({ x0, x1, mk });
+  }
+  return out;
+}
+function drawMark(ctx, r, left, base, size, rtl, right) {
+  const a = rtl ? right - r.x1 : left + r.x0, w = r.x1 - r.x0, rgb = r.mk.rgb.split(' ').join(',');
+  if (r.mk.t === 'marker' || r.mk.t === 'half') {
+    ctx.fillStyle = `rgba(${rgb},${r.mk.a})`;
+    if (r.mk.t === 'marker') ctx.fillRect(a - 1, base - size * 0.92, w + 2, size * 1.22);
+    else ctx.fillRect(a - 1, base - size * 0.32, w + 2, size * 0.58);
+    return;
+  }
+  ctx.strokeStyle = `rgba(${rgb},.9)`;
+  ctx.lineWidth = r.mk.t === 'under' ? 2.2 : 1.5;
+  ctx.beginPath();
+  const y = base + size * 0.24;
+  if (r.mk.t === 'under') { ctx.moveTo(a, y); ctx.lineTo(a + w, y); }
+  else for (let x = 0; x <= w; x += 1) ctx.lineTo(a + x, y + Math.sin(x / 6 * Math.PI) * 1.5);
+  ctx.stroke();
+}
+
 let logoImg = null;
 function logo() {
   if (!logoImg) logoImg = new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = 'icons/in-christ.svg'; });
@@ -93,6 +144,16 @@ export async function renderShot(blocks, { footer = '' } = {}) {
     if (!b.text || budget <= 0) continue;
     probe.font = font(b);
     probe.direction = b.dir === 'rtl' ? 'rtl' : 'ltr';
+    if (b.marks?.length) { // 有重點：逐字排版，記住位置
+      let ml = wrapMarked(probe, b.text, inner);
+      const cap = Math.min(b.maxLines || Infinity, budget);
+      if (ml.length > cap) ml = ml.slice(0, cap);
+      budget -= ml.length;
+      const lh = Math.round((b.size || 15) * (b.lh || 1.6));
+      y += b.gap ?? 4;
+      for (const u of ml) { ops.push({ b, text: u.map(x => x.t).join('').trimEnd(), y: y + Math.round(lh * 0.75), runs: markRuns(probe, u, b.marks) }); y += lh; }
+      continue;
+    }
     let lines = wrap(probe, b.text, inner);
     const cap = Math.min(b.maxLines || Infinity, budget);
     if (lines.length > cap) { lines = lines.slice(0, cap); lines[cap - 1] = lines[cap - 1].replace(/.{0,2}$/u, '…'); }
@@ -116,8 +177,9 @@ export async function renderShot(blocks, { footer = '' } = {}) {
   for (const o of ops) {
     if (o.rule) { ctx.fillStyle = t.line; ctx.fillRect(PAD, o.y, inner, 1); continue; }
     ctx.font = font(o.b);
-    ctx.fillStyle = t[o.b.color || 'fg'] || t.fg;
     const rtl = o.b.dir === 'rtl';
+    for (const r of o.runs || []) drawMark(ctx, r, PAD, o.y, o.b.size || 15, rtl, W - PAD);
+    ctx.fillStyle = t[o.b.color || 'fg'] || t.fg;
     ctx.direction = rtl ? 'rtl' : 'ltr';
     ctx.textAlign = rtl ? 'right' : 'left';
     ctx.fillText(o.text, rtl ? W - PAD : PAD, o.y);
