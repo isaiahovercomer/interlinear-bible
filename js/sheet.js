@@ -94,11 +94,32 @@ export const sheet = {
 // Within the sheet body at `full`, native scroll wins while scrollTop > 0. At scrollTop 0
 // the body's touch-action becomes `pan-down` (finger moving up scrolls content) so a
 // downward drag is left to us and turns into a sheet drag.
+// iOS Safari / WebKit has no `pan-down` (only pan-x / pan-y): setting it is ignored and the body
+// stayed at `none` at full, so the card could not scroll at all. There we use `pan-y` and, at
+// scrollTop 0, cancel the first downward touchmove ourselves so the pointer path drags the sheet.
+const PAN_DOWN = !!globalThis.CSS?.supports?.('touch-action', 'pan-down');
 function updateTouchAction() {
-  if (snap === 'full') body.style.touchAction = body.scrollTop <= 0 ? 'pan-down' : 'pan-y';
+  if (snap === 'full') body.style.touchAction = PAN_DOWN && body.scrollTop <= 0 ? 'pan-down' : 'pan-y';
   else body.style.touchAction = 'none';
 }
 body.addEventListener('scroll', updateTouchAction, { passive: true });
+if (!PAN_DOWN) {
+  let t0 = null; // {y, own: undefined until the first move decides}
+  body.addEventListener('touchstart', (e) => {
+    t0 = snap === 'full' && e.touches.length === 1 ? { y: e.touches[0].clientY, own: undefined } : null;
+  }, { passive: true });
+  body.addEventListener('touchmove', (e) => {
+    if (!t0 || e.touches.length !== 1) return;
+    if (t0.own === undefined) {
+      const dy = e.touches[0].clientY - t0.y;
+      if (!dy) return;
+      t0.own = dy > 0 && body.scrollTop <= 0; // pulling down at the top → sheet drag, not scroll
+    }
+    if (t0.own && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  body.addEventListener('touchend', () => { t0 = null; }, { passive: true });
+  body.addEventListener('touchcancel', () => { t0 = null; }, { passive: true });
+}
 
 let drag = null; // {id, startY, startSheetY, samples, active, fromBody}
 let suppressClick = false;

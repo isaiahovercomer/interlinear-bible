@@ -303,7 +303,9 @@ function build() {
   const ghostLayer = h('div.hl-ghost', { 'aria-hidden': 'true' });
   const pop = h('div.hl-pop', { role: 'dialog', 'aria-label': '這筆重點', 'data-testid': 'hl-pop', hidden: true });
   const sheet = h('div.hl-sheet', { hidden: true });
-  document.body.append(ghostLayer, fab, bar, pop, sheet);
+  // inside #app (position: fixed = its own stacking context), so the z-indexes stack with the
+  // app's layers: the pen button stays under the word card / picker instead of floating on top
+  ($('#app') || document.body).append(ghostLayer, fab, bar, pop, sheet);
   ui = { fab, bar, ghost: ghostLayer, pop, sheet };
 }
 function renderBar() {
