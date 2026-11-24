@@ -4,11 +4,86 @@
   {
    "weekStart": "2026-11-23",
    "week": "第六週",
-   "weekTitle": "",
-   "training": "秋季國際長老及負責弟兄訓練信息 第六週",
-   "days": {},
-   "by": "taipei",
-   "hash": "8ee6ecab"
+   "weekTitle": "伯特利的夢",
+   "training": "二○二六年、九月秋季國際長老及負責弟兄訓練『亞伯拉罕、以撒、雅各的神』",
+   "days": {
+    "1": [
+     {
+      "label": "創二八11～12",
+      "book": "Gen",
+      "ch": 28,
+      "v": 11,
+      "v2": 12
+     }
+    ],
+    "2": [
+     {
+      "label": "創二八18",
+      "book": "Gen",
+      "ch": 28,
+      "v": 18
+     },
+     {
+      "label": "創二八22",
+      "book": "Gen",
+      "ch": 28,
+      "v": 22
+     }
+    ],
+    "3": [
+     {
+      "label": "彼前二5",
+      "book": "1Pet",
+      "ch": 2,
+      "v": 5
+     },
+     {
+      "label": "啓三12",
+      "book": "Rev",
+      "ch": 3,
+      "v": 12
+     }
+    ],
+    "4": [
+     {
+      "label": "創二八18～19",
+      "book": "Gen",
+      "ch": 28,
+      "v": 18,
+      "v2": 19
+     }
+    ],
+    "5": [
+     {
+      "label": "創二八12",
+      "book": "Gen",
+      "ch": 28,
+      "v": 12
+     },
+     {
+      "label": "約一51",
+      "book": "John",
+      "ch": 1,
+      "v": 51
+     }
+    ],
+    "6": [
+     {
+      "label": "來四16",
+      "book": "Heb",
+      "ch": 4,
+      "v": 16
+     },
+     {
+      "label": "來十19",
+      "book": "Heb",
+      "ch": 10,
+      "v": 19
+     }
+    ]
+   },
+   "by": "taipei+tamsui",
+   "hash": "e6580360"
   },
   {
    "weekStart": "2026-11-16",
@@ -203,9 +278,11 @@
    "title": "秋季國際長老及負責弟兄訓練信息 第六週"
   },
   "tamsui": {
-   "ok": false
+   "ok": true,
+   "week": "第六週",
+   "weekTitle": "伯特利的夢"
   },
-  "match": null,
+  "match": true,
   "diff": [],
   "warnings": []
  }
