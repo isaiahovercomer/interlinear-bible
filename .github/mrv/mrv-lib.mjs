@@ -92,7 +92,8 @@ export function parseTamsui(html, books) {
     for (let k = wi - 1; k >= Math.max(0, wi - 4); k--) if (/訓練|特會|』/.test(lines[k])) { out.training = lines[k]; break; }
   }
   for (let i = 0; i < lines.length; i++) {
-    const dm = /^第([一二三四五六七八九十]+)週\s*[•·・．.]\s*週\s*([一二三四五六])$/.exec(lines[i]);
+    // 「第六週•週一」：中間的符號淡水會換（•、·、■…），所以接受任何非文字、非數字的分隔字元
+    const dm = /^第([一二三四五六七八九十]+)週\s*[^\p{L}\p{N}\s]{0,3}\s*週\s*([一二三四五六])$/u.exec(lines[i]);
     if (!dm) continue;
     if (!out.weekNo) { out.weekNo = zhNum(dm[1]); out.week = `第${dm[1]}週`; }
     const day = WEEKDAY[dm[2]];
