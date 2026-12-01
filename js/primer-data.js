@@ -141,7 +141,7 @@ export const HEBREW = {
   shewa: {
     vocal: ['在字首：בְּרֵאשִׁית（bə-）', '兩個 shewa 相連時的第二個', '在有重音點（dagesh forte）的字母下', '在長母音之後'],
     silent: ['在短母音之後，把音節關起來：יִשְׂ·רָ·אֵל（yis-ra-el，以色列）', '在字尾：מֶלֶךְ（melekh，王）'],
-    note: '有聲的 shewa 唸很輕的「e」（ə），不發音的 shewa 什麼都不唸。',
+    note: '有聲的 shewa 唸很輕的「e」（ə），不發音的 shewa 甚麼都不唸。',
   },
   more: [
     { title: '偷入的 patach', text: '字尾的 ח、ע（或帶點的 הּ）下面有 patach 時，a 要唸在子音「前面」：רוּחַ = ru-ach（靈，創 1:2）。', sample: 'רוּחַ' },
