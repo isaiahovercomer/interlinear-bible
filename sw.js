@@ -2,9 +2,11 @@
 // (chapters, dictionary, … the user has opened stay readable offline) + cache-first for the
 // search index (sidx/…?v=<hash>: immutable per build; only files a search fetched are kept).
 // Bump VERSION whenever any shell file changes; old shell caches are deleted on activate.
-const VERSION = '0.6.1';
+const VERSION = '0.6.3';
 const SHELL_CACHE = `il-shell-${VERSION}`;
-const DATA_CACHE = 'il-data-v1'; // keep in sync with js/sw-names.js
+const DATA_VERSION = 'b00bc9436771f499'; // Replaced by build-site with a digest of the deployed data.
+const DATA_CACHE = `il-data-${VERSION}-${DATA_VERSION}`;
+const MORNING_CACHE = 'il-morning-v1';
 // Pronunciation engine (tts/*): not precached; the app stores it here when the user agrees to download
 // (js/speech.js). Served cache-first; kept across shell updates, dropped only when the engine version changes
 // (activate deletes every other il-tts-*, e.g. il-tts-v1 of the earlier engine).
@@ -49,8 +51,17 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) {
-      if ((k.startsWith('il-shell-') && k !== SHELL_CACHE) || (k.startsWith('il-tts-') && k !== TTS_CACHE) || OLD_PACK_CACHES.test(k)) await caches.delete(k);
+    const keys = await caches.keys();
+    // Preserve the independently updated morning file when retiring the legacy data cache.
+    if (keys.includes('il-data-v1')) {
+      const old = await caches.open('il-data-v1');
+      const morning = await caches.open(MORNING_CACHE);
+      const url = new URL('morning-revival.json', self.registration.scope).href;
+      const hit = await old.match(url, { ignoreSearch: true });
+      if (hit && !(await morning.match(url, { ignoreSearch: true }))) await morning.put(url, hit);
+    }
+    for (const k of keys) {
+      if ((k.startsWith('il-shell-') && k !== SHELL_CACHE) || (k.startsWith('il-tts-') && k !== TTS_CACHE) || (k.startsWith('il-data-') && k !== DATA_CACHE) || OLD_PACK_CACHES.test(k)) await caches.delete(k);
     }
     await self.clients.claim();
   })());
@@ -97,11 +108,14 @@ self.addEventListener('fetch', (e) => {
 });
 
 async function networkFirst(e, req) {
-  const cache = await caches.open(DATA_CACHE);
+  const cache = await caches.open(MORNING_CACHE);
   try {
     const res = await fetch(req, { cache: 'no-cache' });
-    if (res.ok) e.waitUntil(cache.put(req, res.clone()).catch(() => {}));
-    return res;
+    if (res.ok) {
+      e.waitUntil(cache.put(req, res.clone()).catch(() => {}));
+      return res;
+    }
+    return (await cache.match(req, { ignoreSearch: true })) || res;
   } catch (err) {
     const hit = await cache.match(req, { ignoreSearch: true });
     if (hit) return hit;
@@ -126,7 +140,7 @@ async function cacheFirst(e, req, name) {
 async function staleWhileRevalidate(e, req) {
   const cache = await caches.open(DATA_CACHE);
   const hit = await cache.match(req, { ignoreSearch: true });
-  const net = fetch(req).then((res) => {
+  const net = fetch(req, { cache: 'no-cache' }).then((res) => {
     if (res.ok) cache.put(req, res.clone());
     return res;
   });
