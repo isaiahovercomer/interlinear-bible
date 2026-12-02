@@ -5,30 +5,43 @@
 // Audible output depends on the OS voice list; unit tests cover matching, and browser tests mock the API.
 import { h } from './util.js';
 import { icon } from './icons.js';
+import { isEn, t } from './i18n.js';
 
 const MAQAF = '\u05BE';
 const PILCROW = /¶\s?/g;
 const CANTILLATION = /[\u0591-\u05AF\u05BD\u05C0]/g;
 
 export const VERSE_SPEECH_NOTE = '每節原文旁的喇叭朗讀整節原文，用的是這台裝置的現代希臘語（el-GR）或現代以色列希伯來語（he-IL），不是古音。聲調、母音符號和吟誦符號可能不準。語音要在系統裏安裝，有時需要網路，不是本 App 的離線語音包。';
+export const VERSE_SPEECH_NOTE_EN = 'The speaker beside each original line reads the verse aloud using your device’s Modern Greek (el-GR) or Modern Israeli Hebrew (he-IL) voice—not ancient pronunciation. Accents, vowel points, and cantillation marks may not be exact. Voices are installed via system settings and may require a network connection; this is not an offline voice pack built into this app.';
+export const verseSpeechNote = () => t(VERSE_SPEECH_NOTE, VERSE_SPEECH_NOTE_EN);
 
 const COPY = {
   el: {
     name: '現代希臘語（el-GR）',
+    nameEn: 'Modern Greek (el-GR)',
     ancient: '不是古希臘文讀音',
+    ancientEn: 'not ancient Greek pronunciation',
     marks: '聲調與變音符號可能不準',
+    marksEn: 'accents and diacritics may not be exact',
     missing: '這台裝置沒有現代希臘語（el-GR）語音，所以這節不會朗讀，也不會改用其他語言。請到系統的語言或語音設定安裝希臘語（el-GR）；有些系統要連上網路才會下載。這是裝置上的語音，不是本 App 內建或離線語音包，也不是古希臘文讀音。',
+    missingEn: 'No Modern Greek (el-GR) voice was found on this device, so this verse cannot be read aloud and will not fall back to another language. Please install Greek (el-GR) in your system language/speech settings (some systems require an internet connection). This uses a device voice, not a built-in offline pack or ancient Greek pronunciation.',
   },
   he: {
     name: '現代以色列希伯來語（he-IL）',
+    nameEn: 'Modern Israeli Hebrew (he-IL)',
     ancient: '不是古代希伯來文讀音',
+    ancientEn: 'not ancient Hebrew pronunciation',
     marks: '母音符號與吟誦符號可能不準',
+    marksEn: 'vowel points and cantillation marks may not be exact',
     missing: '這台裝置沒有現代以色列希伯來語（he-IL）語音，所以這節不會朗讀，也不會改用其他語言。請到系統的語言或語音設定安裝希伯來語（he-IL）；有些系統要連上網路才會下載。這是裝置上的語音，不是本 App 內建或離線語音包，也不是古代希伯來文讀音。',
+    missingEn: 'No Modern Israeli Hebrew (he-IL) voice was found on this device, so this verse cannot be read aloud and will not fall back to another language. Please install Hebrew (he-IL) in your system language/speech settings (some systems require an internet connection). This uses a device voice, not a built-in offline pack or ancient Hebrew pronunciation.',
   },
 };
 
 const UNSUPPORTED = '這個瀏覽器沒有語音合成（speechSynthesis），無法朗讀。請改用有語音合成的瀏覽器。朗讀需要裝置上的現代希臘語（el-GR）或現代以色列希伯來語（he-IL），不是古音，也不是本 App 下載的語音包；系統可能要另外安裝語音並連上網路。';
+const UNSUPPORTED_EN = 'This browser does not support speech synthesis (speechSynthesis). Please use a browser with speech synthesis support. Reading aloud requires a device Modern Greek (el-GR) or Modern Israeli Hebrew (he-IL) voice, not ancient pronunciation or an app download.';
 const LOADING = '這台裝置的語音清單還在載入，請稍後再按一次喇叭。載入完成前不會出聲，也不會改用其他語言。若仍然沒有現代希臘語（el-GR）或現代以色列希伯來語（he-IL），請到系統的語言與語音設定安裝；有些系統要連上網路。這不是本 App 的離線語音包。';
+const LOADING_EN = 'Device voices are still loading. Please tap the speaker again shortly. Playback will not fall back to another language. If Modern Greek (el-GR) or Modern Israeli Hebrew (he-IL) is still unavailable, install it in your system language/speech settings.';
 
 export function normLang(lang) {
   return String(lang || '').trim().replace(/_/g, '-').toLowerCase();
@@ -96,7 +109,13 @@ export function originalSpeakText(verse, { stripCantillation = false } = {}) {
 
 export function buttonLabel(kind, n, state = 'idle') {
   const c = COPY[kind];
-  if (!c) return '朗讀原文';
+  if (!c) return t('朗讀原文', 'Read original text aloud');
+  if (isEn()) {
+    const which = Number(n) === 0 ? 'title' : `verse ${n}`;
+    if (state === 'playing') return `Stop reading original ${which}`;
+    if (state === 'paused') return `Original ${which} paused. Tap again to stop; will not switch to another language.`;
+    return `Read original ${which}: ${c.nameEn}, ${c.ancientEn}; ${c.marksEn}. Uses device voice; this app does not download a voice pack.`;
+  }
   const which = Number(n) === 0 ? '標題' : `第 ${n} 節`;
   if (state === 'playing') return `停止朗讀${which}原文`;
   if (state === 'paused') return `${which}原文已暫停。再按一次停止，不會改用其他語言繼續。`;
@@ -176,7 +195,7 @@ function showPrompt(title, body, btn) {
   const dlg = h('dialog.note-dialog.vs-ask', { 'aria-labelledby': 'vs-ask-t', 'aria-describedby': 'vs-ask-b' },
     h('h2#vs-ask-t', title),
     h('p#vs-ask-b', body),
-    h('menu', h('button.primary.press', { type: 'button' }, '知道了')));
+    h('menu', h('button.primary.press', { type: 'button' }, t('知道了', 'Got it'))));
   const done = () => { if (prompt === dlg) closePrompt(); };
   dlg.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -191,6 +210,11 @@ function showPrompt(title, body, btn) {
 }
 
 function errorBody(kind, err) {
+  if (isEn()) {
+    const name = COPY[kind]?.nameEn || 'the matching device voice';
+    const why = err ? ` (${err})` : '';
+    return `Playback failed${why}. Please verify that ${name} is available in your system settings (some devices require an internet connection). This app will not fall back to another language or download an offline voice pack.`;
+  }
   const name = COPY[kind]?.name || '對應的裝置語音';
   const why = err ? `（${err}）` : '';
   return `朗讀沒有成功${why}。請確認系統裏的${name}語音仍可使用；有些裝置要連上網路。本 App 不會改用其他語言，也沒有離線語音包可下載。`;
@@ -214,7 +238,7 @@ function speakNow(btn, voice) {
     u.lang = voice.lang;
     u.rate = 0.92;
   } catch {
-    showPrompt('這個瀏覽器不能朗讀', UNSUPPORTED, btn);
+    showPrompt(t('這個瀏覽器不能朗讀', 'Speech Not Supported'), t(UNSUPPORTED, UNSUPPORTED_EN), btn);
     return;
   }
   const live = () => my === gen && btn.isConnected;
@@ -223,7 +247,7 @@ function speakNow(btn, voice) {
   timer = setTimeout(() => {
     if (!live() || btn.dataset.vs !== 'playing') return;
     mark(btn, 'idle');
-    showPrompt('朗讀沒有開始', errorBody(kind, 'no-start'), btn);
+    showPrompt(t('朗讀沒有開始', 'Playback Did Not Start'), errorBody(kind, 'no-start'), btn);
   }, 1500);
   u.onstart = () => { stopTimer(); if (live()) mark(btn, 'playing'); };
   u.onresume = () => { if (live()) mark(btn, 'playing'); };
@@ -235,7 +259,7 @@ function speakNow(btn, voice) {
     mark(btn, 'idle');
     const err = e?.error || '';
     if (err === 'interrupted' || err === 'canceled' || err === 'cancelled') return;
-    showPrompt('朗讀中斷', errorBody(kind, err), btn);
+    showPrompt(t('朗讀中斷', 'Playback Interrupted'), errorBody(kind, err), btn);
   };
   mark(btn, 'playing');
   try {
@@ -244,7 +268,7 @@ function speakNow(btn, voice) {
     stopTimer();
     if (live()) {
       mark(btn, 'idle');
-      showPrompt('這個瀏覽器不能朗讀', UNSUPPORTED, btn);
+      showPrompt(t('這個瀏覽器不能朗讀', 'Speech Not Supported'), t(UNSUPPORTED, UNSUPPORTED_EN), btn);
     }
   }
 }
@@ -256,15 +280,17 @@ function onClick(btn) {
     return;
   }
   if (!supported()) {
-    showPrompt('這個瀏覽器不能朗讀', UNSUPPORTED, btn);
+    showPrompt(t('這個瀏覽器不能朗讀', 'Speech Not Supported'), t(UNSUPPORTED, UNSUPPORTED_EN), btn);
     return;
   }
   arm();
   const kind = btn.dataset.kind;
   const voice = pickVoice(kind, currentVoices());
   if (!voice) {
-    showPrompt(voicesKnown() ? '沒有對應的裝置語音' : '裝置語音還在載入',
-      voicesKnown() ? COPY[kind].missing : LOADING, btn);
+    showPrompt(
+      voicesKnown() ? t('沒有對應的裝置語音', 'Matching Voice Not Found') : t('裝置語音還在載入', 'Loading Device Voices'),
+      voicesKnown() ? (isEn() ? COPY[kind].missingEn : COPY[kind].missing) : t(LOADING, LOADING_EN),
+      btn);
     return;
   }
   speakNow(btn, voice);

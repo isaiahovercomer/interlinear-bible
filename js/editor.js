@@ -1,9 +1,10 @@
 // Note / bookmark editor in its own small bottom sheet (transform + spring only).
 // openEditor({refs, item?, kind?}) → Promise<saved item | null | 'deleted'>.
 import { spring } from './spring.js';
-import { saveItem, removeItem, COLORS } from './notes.js';
+import { saveItem, removeItem, COLORS, colorLabel } from './notes.js';
 import { h, trapFocus } from './util.js';
 import { refRangeLabel } from './ref.js';
+import { t } from './i18n.js';
 
 let el = null, backdrop = null, anim = null, y = 0, current = null;
 
@@ -73,13 +74,18 @@ export function openEditor({ refs, item = null, kind = 'note' }) {
   const returnFocus = document.activeElement;
   kind = item?.kind || kind;
   let color = item?.color || null;
-  const ta = h('textarea#ed-text', { rows: 6, placeholder: kind === 'note' ? '寫下你的筆記…' : '（可選）為這個書籤加上說明', 'aria-label': '筆記內容' });
+  const ta = h('textarea#ed-text', {
+    rows: 6,
+    placeholder: kind === 'note' ? t('寫下你的筆記…', 'Write your note…') : t('（可選）為這個書籤加上說明', '(Optional) Add a note for this bookmark'),
+    'aria-label': t('筆記內容', 'Note content'),
+  });
   ta.value = item?.text || '';
-  const chips = h('div.ed-colors', { role: 'radiogroup', 'aria-label': '顏色標籤' },
-    [[null, '無'], ...Object.entries(COLORS)].map(([id, label]) => h('button.ed-color.press', {
-      type: 'button', role: 'radio', 'data-color': id || 'none', 'aria-label': `顏色：${label}`, 'aria-checked': String(color === id),
+  const noneLabel = t('無', 'None');
+  const chips = h('div.ed-colors', { role: 'radiogroup', 'aria-label': t('顏色標籤', 'Color label') },
+    [[null, noneLabel], ...Object.keys(COLORS).map(id => [id, colorLabel(id)])].map(([id, label]) => h('button.ed-color.press', {
+      type: 'button', role: 'radio', 'data-color': id || 'none', 'aria-label': t(`顏色：${label}`, `Color: ${label}`), 'aria-checked': String(color === id),
       onclick: (e) => { color = id; for (const b of chips.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); },
-    }, id ? '' : '無')));
+    }, id ? '' : noneLabel)));
   const err = h('p.ed-err', { role: 'alert' });
 
   return new Promise((resolve) => {
@@ -97,28 +103,28 @@ export function openEditor({ refs, item = null, kind = 'note' }) {
     };
     const save = async () => {
       const text = ta.value.trim();
-      if (kind === 'note' && !text) { err.textContent = '筆記內容不能是空的。'; ta.focus(); return; }
+      if (kind === 'note' && !text) { err.textContent = t('筆記內容不能是空的。', 'Note content cannot be empty.'); ta.focus(); return; }
       try {
         const saved = await saveItem({ ...(item || {}), kind, refs: item?.refs || refs, text, color });
         close(saved);
-      } catch { err.textContent = '儲存失敗。請確認瀏覽器允許儲存且空間足夠，關閉其他分頁後再試。'; }
+      } catch { err.textContent = t('儲存失敗。請確認瀏覽器允許儲存且空間足夠，關閉其他分頁後再試。', 'Failed to save. Make sure browser storage is allowed and has enough space, then try again.'); }
     };
     const del = async () => {
       try { await removeItem(item.id); close('deleted'); }
-      catch { err.textContent = '刪除失敗。請確認瀏覽器允許儲存且空間足夠，關閉其他分頁後再試。'; }
+      catch { err.textContent = t('刪除失敗。請確認瀏覽器允許儲存且空間足夠，關閉其他分頁後再試。', 'Failed to delete. Make sure browser storage is allowed and has enough space, then try again.'); }
     };
     current = { cancel: (v) => close(null, v), save };
 
     el.replaceChildren(
       h('div.ed-grip', { 'aria-hidden': 'true' }, h('span')),
       h('header.ed-head',
-        h('h2#ed-title', `${kind === 'note' ? (item ? '編輯筆記' : '新增筆記') : '編輯書籤'} · ${refRangeLabel(item?.refs || refs)}`)),
+        h('h2#ed-title', `${kind === 'note' ? (item ? t('編輯筆記', 'Edit Note') : t('新增筆記', 'New Note')) : t('編輯書籤', 'Edit Bookmark')} · ${refRangeLabel(item?.refs || refs)}`)),
       ta, chips, err,
       h('menu.ed-actions',
-        item ? h('button.press.ed-del', { type: 'button', onclick: del }, '刪除') : null,
+        item ? h('button.press.ed-del', { type: 'button', onclick: del }, t('刪除', 'Delete')) : null,
         h('span.ed-sp'),
-        h('button.press', { type: 'button', onclick: () => close(null) }, '取消'),
-        h('button.press.primary', { type: 'button', onclick: save }, '儲存')),
+        h('button.press', { type: 'button', onclick: () => close(null) }, t('取消', 'Cancel')),
+        h('button.press.primary', { type: 'button', onclick: save }, t('儲存', 'Save'))),
     );
     el.style.visibility = 'visible';
     el.dataset.open = '1';

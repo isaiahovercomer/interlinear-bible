@@ -12,6 +12,7 @@ import { refRangeLabel } from './ref.js';
 import { versionById } from './data.js';
 import { h, $, toast, copyText } from './util.js';
 import { icon } from './icons.js';
+import { isEn, t } from './i18n.js';
 
 const PREF = 'il.pen';
 const LINES = '.verse .orig, .verse .tr';
@@ -220,7 +221,7 @@ function span(a, b) {
   for (let i = ia; i <= ib; i++) out.push({ line: list[i], s: i === ia ? a.off : 0, e: i === ib ? b.off : lineText(list[i]).length });
   return out;
 }
-const locale = (line) => (/hans/i.test(document.documentElement.lang) ? 'zh-Hans' : line.lang || 'zh-Hant');
+const locale = (line) => (document.documentElement.dataset.zh === 'hans' ? 'zh-Hans' : line.lang || 'zh-Hant');
 const snapped = (segs) => (tool.snap ? segs.map(x => { const [s, e] = snap(lineText(x.line), x.s, x.e, locale(x.line)); return { ...x, s, e }; }) : segs);
 const drawing = () => tool.open && (tool.mode === 'pen' || tool.mode === 'erase') && hooks.tab() === 'read';
 
@@ -297,51 +298,59 @@ function btn(cls, ic, label, onclick, extra = {}) {
   return h(`button.hl-b.press${cls ? '.' + cls : ''}`, { type: 'button', 'aria-label': label, title: label, onclick, ...extra }, icon(ic, 'hl-ic'), h('span.hl-bt', label));
 }
 function build() {
-  const fab = h('button#hl-fab.hl-fab.press', { type: 'button', 'aria-label': '畫重點工具', 'aria-expanded': 'false', 'data-testid': 'hl-fab', hidden: true, onclick: () => openBar(true) },
+  const fab = h('button#hl-fab.hl-fab.press', { type: 'button', 'aria-label': t('畫重點工具', 'Highlight tools'), 'aria-expanded': 'false', 'data-testid': 'hl-fab', hidden: true, onclick: () => openBar(true) },
     icon('pen', 'hl-fab-ic'), h('i.hl-fab-dot', { 'aria-hidden': 'true' }));
-  const bar = h('section#hl-bar.hl-bar', { 'aria-label': '畫重點工具列', 'data-testid': 'hl-bar', hidden: true });
+  const bar = h('section#hl-bar.hl-bar', { 'aria-label': t('畫重點工具列', 'Highlight toolbar'), 'data-testid': 'hl-bar', hidden: true });
   const ghostLayer = h('div.hl-ghost', { 'aria-hidden': 'true' });
-  const pop = h('div.hl-pop', { role: 'dialog', 'aria-label': '這筆重點', 'data-testid': 'hl-pop', hidden: true });
+  const pop = h('div.hl-pop', { role: 'dialog', 'aria-label': t('這筆重點', 'Highlight actions'), 'data-testid': 'hl-pop', hidden: true });
   const sheet = h('div.hl-sheet', { hidden: true });
   // inside #app (position: fixed = its own stacking context), so the z-indexes stack with the
   // app's layers: the pen button stays under the word card / picker instead of floating on top
   ($('#app') || document.body).append(ghostLayer, fab, bar, pop, sheet);
   ui = { fab, bar, ghost: ghostLayer, pop, sheet };
 }
+export function refreshHighlightLang() {
+  if (!ui) return;
+  ui.fab.setAttribute('aria-label', t('畫重點工具', 'Highlight tools'));
+  ui.bar.setAttribute('aria-label', t('畫重點工具列', 'Highlight toolbar'));
+  ui.pop.setAttribute('aria-label', t('這筆重點', 'Highlight actions'));
+  renderBar();
+}
 function renderBar() {
   if (!ui) return;
   ui.fab.querySelector('.hl-fab-dot').dataset.c = tool.c;
   if (!tool.open) return;
+  const en = isEn();
   const mode = (m, ic, label) => btn(tool.mode === m ? 'on' : '', ic, label, () => setMode(m), { 'aria-pressed': String(tool.mode === m), 'data-testid': `hl-${m}` });
   const rows = [h('div.hl-row.hl-tools',
-    mode('pen', 'pen', '畫筆'), mode('erase', 'eraser', '橡皮擦'), mode('shot', 'frame', '截圖'),
-    btn('', 'undo', '復原', undo, { disabled: !undoStack.length, 'data-testid': 'hl-undo' }),
-    btn('', 'redo', '重做', redo, { disabled: !redoStack.length }),
-    btn('', 'save', '儲存', saveNow, { 'data-testid': 'hl-save' }),
-    btn('', 'notebook', '筆記本', () => { openBar(false); hooks.openNotebook(); }, { 'data-testid': 'hl-notebook' }),
-    btn('', 'down', '收起', () => openBar(false), { 'data-testid': 'hl-close' }))];
+    mode('pen', 'pen', t('畫筆', 'Pen')), mode('erase', 'eraser', t('橡皮擦', 'Eraser')), mode('shot', 'frame', t('截圖', 'Image')),
+    btn('', 'undo', t('復原', 'Undo'), undo, { disabled: !undoStack.length, 'data-testid': 'hl-undo' }),
+    btn('', 'redo', t('重做', 'Redo'), redo, { disabled: !redoStack.length }),
+    btn('', 'save', t('儲存', 'Save'), saveNow, { 'data-testid': 'hl-save' }),
+    btn('', 'notebook', t('筆記本', 'Notes'), () => { openBar(false); hooks.openNotebook(); }, { 'data-testid': 'hl-notebook' }),
+    btn('', 'down', t('收起', 'Close'), () => openBar(false), { 'data-testid': 'hl-close' }))];
   if (tool.mode === 'pen') {
-    rows.push(h('div.hl-row.hl-colors', { role: 'group', 'aria-label': '顏色' },
-      COLORS.map(([k, zh]) => h('button.hl-sw.press', { type: 'button', 'data-c': k, 'aria-label': zh, 'aria-pressed': String(tool.c === k), onclick: () => { tool.c = k; savePref(); renderBar(); } }))));
-    rows.push(h('div.hl-row.hl-styles', { role: 'group', 'aria-label': '筆觸' },
-      STYLES.map(([k, zh]) => h('button.hl-st.press', { type: 'button', 'data-t': k, 'aria-pressed': String(tool.t === k), onclick: () => { tool.t = k; savePref(); renderBar(); } }, sample(k, zh)))));
+    rows.push(h('div.hl-row.hl-colors', { role: 'group', 'aria-label': t('顏色', 'Color') },
+      COLORS.map(([k, zh, enL]) => h('button.hl-sw.press', { type: 'button', 'data-c': k, 'aria-label': en ? enL : zh, 'aria-pressed': String(tool.c === k), onclick: () => { tool.c = k; savePref(); renderBar(); } }))));
+    rows.push(h('div.hl-row.hl-styles', { role: 'group', 'aria-label': t('筆觸', 'Style') },
+      STYLES.map(([k, zh, enL]) => h('button.hl-st.press', { type: 'button', 'data-t': k, 'aria-pressed': String(tool.t === k), onclick: () => { tool.t = k; savePref(); renderBar(); } }, sample(k, en ? enL : zh)))));
     rows.push(h('div.hl-row.hl-opts',
-      h('span.hl-lab', '透明度'),
-      h('div.hl-alpha', { role: 'group', 'aria-label': '透明度' }, ALPHAS.map(a => h('button.press', { type: 'button', 'aria-pressed': String(tool.a === a), onclick: () => { tool.a = a; savePref(); renderBar(); } },
+      h('span.hl-lab', t('透明度', 'Opacity')),
+      h('div.hl-alpha', { role: 'group', 'aria-label': t('透明度', 'Opacity') }, ALPHAS.map(a => h('button.press', { type: 'button', 'aria-pressed': String(tool.a === a), onclick: () => { tool.a = a; savePref(); renderBar(); } },
         h('i.hl-ab', { 'data-c': tool.c, 'data-a': String(a), 'aria-hidden': 'true' }), `${Math.round(a * 100)}%`))),
-      h('button.hl-snap.press', { type: 'button', 'aria-pressed': String(tool.snap), 'data-testid': 'hl-snap', onclick: () => { tool.snap = !tool.snap; savePref(); renderBar(); } }, icon('check', 'hl-ic'), '對齊詞語')));
+      h('button.hl-snap.press', { type: 'button', 'aria-pressed': String(tool.snap), 'data-testid': 'hl-snap', onclick: () => { tool.snap = !tool.snap; savePref(); renderBar(); } }, icon('check', 'hl-ic'), t('對齊詞語', 'Snap word'))));
   }
   if (tool.mode === 'shot') {
     const n = selCount();
     rows.push(h('div.hl-row.hl-shotrow',
-      h('span.hl-count', { 'data-testid': 'hl-count' }, `已選 ${n} 節`),
-      h('button.hl-tx.press', { type: 'button', disabled: !n, onclick: () => $('#selbar [data-act="clear"]')?.click() }, '全不選'),
-      h('button.hl-go.press', { type: 'button', disabled: !n, 'data-testid': 'hl-make', onclick: () => $('#selbar [data-act="image"]')?.click() }, icon('frame', 'hl-ic'), '產生圖片')));
+      h('span.hl-count', { 'data-testid': 'hl-count' }, en ? `${n} selected` : `已選 ${n} 節`),
+      h('button.hl-tx.press', { type: 'button', disabled: !n, onclick: () => $('#selbar [data-act="clear"]')?.click() }, t('全不選', 'Clear')),
+      h('button.hl-go.press', { type: 'button', disabled: !n, 'data-testid': 'hl-make', onclick: () => $('#selbar [data-act="image"]')?.click() }, icon('frame', 'hl-ic'), t('產生圖片', 'Create Image'))));
   }
   rows.push(h('p.hl-hint', {
-    pen: '左右劃過經文＝畫重點（上下滑動照常捲動，左右滑不換章）；點一下＝標記那個詞，點已畫的重點可換色、加註記。',
-    erase: '劃過要擦掉的部分；點一下擦掉整筆。',
-    shot: '點經文選取（可選多節），再按「產生圖片」：含書卷章節、經文、版本與出處，畫的重點也會一起畫進去。',
+    pen: t('左右劃過經文＝畫重點（上下滑動照常捲動，左右滑不換章）；點一下＝標記那個詞，點已畫的重點可換色、加註記。', 'Swipe across text to highlight (scroll vertically as usual); tap a word to mark it, or tap an existing highlight to change color or add a note.'),
+    erase: t('劃過要擦掉的部分；點一下擦掉整筆。', 'Swipe over a section to erase; tap once to remove the entire highlight.'),
+    shot: t('點經文選取（可選多節），再按「產生圖片」：含書卷章節、經文、版本與出處，畫的重點也會一起畫進去。', 'Tap verses to select, then tap “Create Image” to generate a shareable image including your highlights.'),
   }[tool.mode]));
   ui.bar.replaceChildren(...rows);
   document.documentElement.style.setProperty('--hl-pad', `${Math.ceil(ui.bar.offsetHeight || 0)}px`);
@@ -376,7 +385,7 @@ function openBar(open) {
 function saveNow() {
   const n = (cache.get(chKey(curPage()?._ref || {})) || []).length;
   navigator.storage?.persist?.().catch(() => {});
-  toast(`已儲存在這個裝置：本章 ${n} 處重點（筆記本可看全部、匯出備份）`);
+  toast(t(`已儲存在這個裝置：本章 ${n} 處重點（筆記本可看全部、匯出備份）`, `Saved on this device: ${n} highlights in this chapter (view all or export in Notes)`));
 }
 
 // ---------- 點已畫的重點：換色、註記、複製、刪除 ----------
@@ -386,30 +395,31 @@ function showPop(m) {
   if (!x) return;
   const edit = (fn) => commitLines([{ page, line, list: shown(page, line).map(y => (y.id === x.id ? fn({ ...y }) : y)) }]);
   const text = lineText(line).slice(x.s, x.e);
+  const en = isEn();
   ui.pop.replaceChildren(
-    h('div.hl-row.hl-colors', COLORS.map(([k, zh]) => h('button.hl-sw.press', { type: 'button', 'data-c': k, 'aria-label': zh, 'aria-pressed': String(x.c === k), onclick: () => { edit(y => ({ ...y, c: k })); hidePop(); } }))),
+    h('div.hl-row.hl-colors', COLORS.map(([k, zh, enL]) => h('button.hl-sw.press', { type: 'button', 'data-c': k, 'aria-label': en ? enL : zh, 'aria-pressed': String(x.c === k), onclick: () => { edit(y => ({ ...y, c: k })); hidePop(); } }))),
     x.n ? h('p.hl-note-show', x.n) : null,
     h('div.hl-row.hl-pop-btns',
-      btn('', 'edit', x.n ? '改註記' : '加註記', () => { hidePop(); noteEditor(x.n || '', (v) => edit(y => ({ ...y, n: v || undefined }))); }, { 'data-testid': 'hl-pop-note' }),
-      btn('', 'copy', '複製', async () => { hidePop(); await copyText(`${text}\n—— ${refRangeLabel([verseKey(page, line)])}（${lineLabel(lineId(line))}）`); toast('已複製（附出處）'); }),
-      btn('', 'trash', '刪除', () => { hidePop(); apply([{ line, s: x.s, e: x.e }], 'erase'); }, { 'data-testid': 'hl-pop-del' })));
+      btn('', 'edit', x.n ? t('改註記', 'Edit Note') : t('加註記', 'Add Note'), () => { hidePop(); noteEditor(x.n || '', (v) => edit(y => ({ ...y, n: v || undefined }))); }, { 'data-testid': 'hl-pop-note' }),
+      btn('', 'copy', t('複製', 'Copy'), async () => { hidePop(); await copyText(`${text}\n—— ${refRangeLabel([verseKey(page, line)])}${en ? ` (${lineLabel(lineId(line))})` : `（${lineLabel(lineId(line))}）`}`); toast(t('已複製（附出處）', 'Copied with reference')); }),
+      btn('', 'trash', t('刪除', 'Delete'), () => { hidePop(); apply([{ line, s: x.s, e: x.e }], 'erase'); }, { 'data-testid': 'hl-pop-del' })));
   ui.pop.hidden = false;
   const r = m.getBoundingClientRect(), ph = ui.pop.offsetHeight;
   ui.pop.style.top = `${r.bottom + 8 + ph < innerHeight - 80 ? r.bottom + 8 : Math.max(8, r.top - ph - 8)}px`;
   ui.pop.style.left = `${Math.max(8, Math.min(innerWidth - ui.pop.offsetWidth - 8, r.left))}px`;
 }
 const hidePop = () => { if (ui) ui.pop.hidden = true; };
-export const lineLabel = (id) => (id === 'orig' ? '原文' : versionById(id)?.abbr || versionById(id)?.name || id);
+export const lineLabel = (id) => (id === 'orig' ? t('原文', 'Original') : versionById(id)?.abbr || versionById(id)?.name || id);
 /** 註記編輯（也給「書籤筆記」分頁用）：done(新註記) */
 export function noteEditor(value, done) {
-  const ta = h('textarea.hl-ta', { rows: '4', 'aria-label': '註記', placeholder: '寫下領受、禱告或要分享的話…', 'data-testid': 'hl-note-ta' });
+  const ta = h('textarea.hl-ta', { rows: '4', 'aria-label': t('註記', 'Note'), placeholder: t('寫下領受、禱告或要分享的話…', 'Write your enjoyment, prayer, or fellowship…'), 'data-testid': 'hl-note-ta' });
   ta.value = value;
   const close = () => { ui.sheet.hidden = true; };
-  ui.sheet.replaceChildren(h('div.hl-sheet-in', { role: 'dialog', 'aria-label': '註記' },
-    h('h2.hl-sheet-h', '註記'), ta,
+  ui.sheet.replaceChildren(h('div.hl-sheet-in', { role: 'dialog', 'aria-label': t('註記', 'Note') },
+    h('h2.hl-sheet-h', t('註記', 'Note')), ta,
     h('div.hl-sheet-btns',
-      h('button.hl-go.press', { type: 'button', 'data-testid': 'hl-note-save', onclick: () => { done(ta.value.trim()); close(); } }, '儲存'),
-      h('button.hl-tx.press', { type: 'button', onclick: close }, '取消'))));
+      h('button.hl-go.press', { type: 'button', 'data-testid': 'hl-note-save', onclick: () => { done(ta.value.trim()); close(); } }, t('儲存', 'Save')),
+      h('button.hl-tx.press', { type: 'button', onclick: close }, t('取消', 'Cancel')))));
   ui.sheet.hidden = false;
   ta.focus();
 }

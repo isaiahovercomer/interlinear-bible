@@ -4,8 +4,11 @@
 // browser can share PNGs (Android / iOS), else the PNG is downloaded.
 import { h, toast, copyText } from './util.js';
 import { out as zhOut } from './zh.js'; // 簡體 setting: copies and images follow it
+import { t } from './i18n.js';
 
-const APP = '原文對照聖經';
+const APP_ZH = '原文對照聖經';
+const APP_EN = 'Interlinear Bible';
+const appTitle = () => t(APP_ZH, APP_EN);
 const W = 360, PAD = 22, SCALE = 3, MAX_LINES = 90;
 const CJK = '\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F';
 const TOKEN = new RegExp(`\\n|[${CJK}]|\\s+|[^\\s${CJK}]+`, 'g');
@@ -14,7 +17,7 @@ const TOKEN = new RegExp(`\\n|[${CJK}]|\\s+|[^\\s${CJK}]+`, 'g');
 export async function copyWithToast(text) {
   let ok = false;
   try { ok = await copyText(zhOut(text)); } catch { ok = false; }
-  toast(ok ? '已複製' : '無法複製，請長按文字自行選取');
+  toast(ok ? t('已複製', 'Copied') : t('無法複製，請長按文字自行選取', 'Unable to copy. Long-press to select text manually.'));
   return ok;
 }
 
@@ -173,7 +176,7 @@ export async function renderShot(blocks, { footer = '' } = {}) {
   ctx.fillStyle = t.chromeFg; ctx.font = `600 13px ${t.fonts.ui}`; ctx.textBaseline = 'alphabetic';
   const img = await logo();
   if (img) { try { ctx.drawImage(img, PAD, 6, 22, 22); } catch {} }
-  ctx.fillText(zhOut(APP), PAD + (img ? 30 : 0), 22);
+  ctx.fillText(zhOut(appTitle()), PAD + (img ? 30 : 0), 22);
   for (const o of ops) {
     if (o.rule) { ctx.fillStyle = t.line; ctx.fillRect(PAD, o.y, inner, 1); continue; }
     ctx.font = font(o.b);
@@ -189,7 +192,7 @@ export async function renderShot(blocks, { footer = '' } = {}) {
   ctx.fillStyle = t.muted; ctx.font = `12px ${t.fonts.ui}`;
   ctx.fillText(footer, PAD, H - PAD - 4);
   ctx.textAlign = 'right'; ctx.fillStyle = t.logo;
-  ctx.fillText(zhOut(APP), W - PAD, H - PAD - 4);
+  ctx.fillText(zhOut(appTitle()), W - PAD, H - PAD - 4);
   return c;
 }
 
@@ -207,7 +210,7 @@ export async function shareCanvas(canvas, name, title) {
   const a = h('a', { href: url, download: name, hidden: true });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  toast('已儲存圖片');
+  toast(t('已儲存圖片', 'Image saved'));
   return 'download';
 }
 
@@ -216,7 +219,7 @@ export async function shotAndShare(btn, blocks, { footer, name, title }) {
   if (btn?.dataset.busy) return;
   if (btn) btn.dataset.busy = '1';
   try { return await shareCanvas(await renderShot(blocks, { footer }), name, title); }
-  catch { toast('無法產生圖片'); return null; }
+  catch { toast(t('無法產生圖片', 'Unable to generate image')); return null; }
   finally { if (btn) delete btn.dataset.busy; }
 }
 
@@ -237,8 +240,8 @@ export function icon(name) {
 }
 /** Small pill button「複製」/「截圖」; taps do not reach the sheet drag. */
 export function actButton(kind, onClick, cls = '') {
-  const label = kind === 'copy' ? '複製' : '截圖';
-  const b = h(`button.act-btn.press${cls ? '.' + cls : ''}`, { type: 'button', 'data-act': kind, 'aria-label': kind === 'copy' ? '複製文字' : '截圖分享' }, icon(kind), h('span', label));
+  const label = kind === 'copy' ? t('複製', 'Copy') : t('截圖', 'Image');
+  const b = h(`button.act-btn.press${cls ? '.' + cls : ''}`, { type: 'button', 'data-act': kind, 'aria-label': kind === 'copy' ? t('複製文字', 'Copy text') : t('截圖分享', 'Share image') }, icon(kind), h('span', label));
   for (const t of ['pointerdown', 'touchstart']) b.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
   b.addEventListener('click', (e) => { e.stopPropagation(); onClick(b); });
   return b;

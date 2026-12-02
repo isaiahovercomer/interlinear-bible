@@ -175,8 +175,10 @@ export async function setScript(m) {
     try { t2s ||= (await load('t2s')).conv; } catch (err) { console.warn('繁簡轉換表載入失敗', err); mode = 'hant'; }
   }
   if (mode !== (m === 'hans' ? 'hans' : 'hant')) return; // failed
-  if (!r.dataset.zhLang) r.dataset.zhLang = r.lang || 'zh-Hant';
-  r.lang = mode === 'hans' ? 'zh-Hans' : r.dataset.zhLang;
   r.dataset.zh = mode;
+  if (r.dataset.lang !== 'en') {
+    if (!r.dataset.zhLang) r.dataset.zhLang = r.lang && r.lang !== 'en' ? r.lang : 'zh-Hant';
+    r.lang = mode === 'hans' ? 'zh-Hans' : r.dataset.zhLang;
+  }
   if (mode === 'hans') start(); else stop();
 }

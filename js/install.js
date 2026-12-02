@@ -3,10 +3,11 @@
 // iPhone／iPad：無法用程式安裝，顯示「分享 → 加入主畫面」的步驟。
 // 已經從主畫面打開（standalone）就不顯示。
 import { h, toast } from './util.js';
+import { isEn, t } from './i18n.js';
 
 let deferred = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; render(); });
-addEventListener('appinstalled', () => { deferred = null; close(); toast('已加到主畫面'); });
+addEventListener('appinstalled', () => { deferred = null; close(); toast(t('已加到主畫面', 'Added to Home Screen')); });
 
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -31,6 +32,16 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.inst-back,.inst{animation:none}}`;
 
 function steps() {
+  if (isEn()) {
+    if (isIOS()) return h('ol', null,
+      h('li', null, 'Tap ', h('b', null, 'Share'), ' ', h('span.k', null, '⬆︎'), ' at the bottom (top right on iPad)'),
+      h('li', null, 'Scroll down and tap ', h('b', null, 'Add to Home Screen')),
+      h('li', null, 'Tap ', h('b', null, 'Add'), ' at the top right'));
+    return h('ol', null,
+      h('li', null, 'Tap ', h('span.k', null, '⋮'), ' at the top right of your browser'),
+      h('li', null, 'Select ', h('b', null, 'Install app'), ' or ', h('b', null, 'Add to Home screen')),
+      h('li', null, 'Tap ', h('b', null, 'Install'), ' or ', h('b', null, 'Add')));
+  }
   if (isIOS()) return h('ol', null,
     h('li', null, '點畫面下方的「分享」', h('span.k', null, '⬆︎'), '（iPad 在右上角）'),
     h('li', null, '往下滑，點「', h('b', null, '加入主畫面'), '」'),
@@ -45,12 +56,12 @@ function render() {
   if (!root) return;
   const box = h('div.inst', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'inst-title' },
     h('img', { src: 'icons/apple-touch-icon.png', alt: '' }),
-    h('h2', { id: 'inst-title' }, '把原文對照聖經加到主畫面'),
-    h('p', null, '以後像 App 一樣一點就開，沒有網路也能讀。'),
-    inLine() ? h('p.warn', null, '現在是在 LINE 裏面開啟，無法加到主畫面。請點右上角「⋯」，選「用預設瀏覽器開啟」。') : null,
+    h('h2', { id: 'inst-title' }, t('把原文對照聖經加到主畫面', 'Add Interlinear Bible to Home Screen')),
+    h('p', null, t('以後像 App 一樣一點就開，沒有網路也能讀。', 'Open with one tap like a native app and read offline anytime.')),
+    inLine() ? h('p.warn', null, t('現在是在 LINE 裏面開啟，無法加到主畫面。請點右上角「⋯」，選「用預設瀏覽器開啟」。', 'Opened inside LINE; cannot add to Home Screen here. Tap “⋯” at the top right and choose “Open in default browser”.')) : null,
     deferred ? null : steps(),
-    deferred ? h('button.go', { type: 'button', onclick: install }, '安裝到手機主畫面') : null,
-    h('button.later', { type: 'button', onclick: close }, deferred ? '以後再說' : '我知道了'));
+    deferred ? h('button.go', { type: 'button', onclick: install }, t('安裝到手機主畫面', 'Install to Home Screen')) : null,
+    h('button.later', { type: 'button', onclick: close }, deferred ? t('以後再說', 'Maybe Later') : t('我知道了', 'Got It')));
   root.replaceChildren(box);
   (box.querySelector('.go') || box.querySelector('.later')).focus({ preventScroll: true });
 }
@@ -79,7 +90,7 @@ export function maybeInstallPrompt() {
   url.searchParams.delete('install');
   url.searchParams.delete('openExternalBrowser');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-  if (isStandalone()) { toast('已經加到主畫面了'); return true; }
+  if (isStandalone()) { toast(t('已經加到主畫面了', 'Already added to Home Screen')); return true; }
   if (!document.getElementById('inst-css')) document.head.append(h('style', { id: 'inst-css' }, CSS));
   root = h('div.inst-back', { onclick: e => { if (e.target === root) close(); } });
   document.body.append(root);

@@ -1,13 +1,14 @@
 // 「書籤筆記」tab: sortable list (經卷／時間), filter, swipe-left delete with undo,
 // bottom-sheet editor, JSON export / import.
-import { listItems, sortItems, removeItem, putRaw, exportJSON, importJSON, KINDS, COLORS } from './notes.js';
+import { listItems, sortItems, removeItem, putRaw, exportJSON, importJSON, colorLabel, kindLabel } from './notes.js';
 import { openEditor } from './editor.js';
-import { refRangeLabel } from './ref.js';
+import { refRangeLabel, bookName } from './ref.js';
 import { spring, reducedMotion } from './spring.js';
 import { h, $, toast } from './util.js';
 import { icon } from './icons.js';
 import { lineLabel, editItemNote } from './highlight.js';
 import { BOOK } from './books.js';
+import { isEn, t } from './i18n.js';
 
 const root = $('#notes-list');
 const PREF = 'il.notesView';
@@ -20,11 +21,11 @@ export function initNotes({ onNavigate }) { navigate = onNavigate; }
 /** 畫重點工具列的「筆記本」：直接篩選「重點」 */
 export function showFilter(f) { pref.filter = f; savePref(); }
 
-const fmtDate = (t) => new Date(t).toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' });
+const fmtDate = (t0) => new Date(t0).toLocaleDateString(isEn() ? 'en-US' : 'zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' });
 
 export async function renderNotes() {
   let items = [];
-  try { items = await listItems(); } catch (e) { root.replaceChildren(h('p.hint', `無法讀取 IndexedDB（${e.message}）`)); return; }
+  try { items = await listItems(); } catch (e) { root.replaceChildren(h('p.hint', t(`無法讀取 IndexedDB（${e.message}）`, `Unable to read IndexedDB (${e.message})`))); return; }
   const shown = sortItems(items.filter(x => pref.filter === 'all' || x.kind === pref.filter), pref.sort);
   const seg = (key, opts, label) => h('div.nseg', { role: 'radiogroup', 'aria-label': label },
     Object.entries(opts).map(([id, text]) => h('button.press', {
@@ -34,11 +35,11 @@ export async function renderNotes() {
   const counts = { bookmark: items.filter(x => x.kind === 'bookmark').length, note: items.filter(x => x.kind === 'note').length, highlight: items.filter(x => x.kind === 'highlight').length };
 
   let lastBook = null;
-  const list = h('ol.nlist', { 'aria-label': '書籤與筆記' });
+  const list = h('ol.nlist', { 'aria-label': t('書籤與筆記', 'Bookmarks & Notes') });
   for (const it of shown) {
     const book = it.refs[0].split('.')[0];
     if (pref.sort === 'book' && book !== lastBook) {
-      list.append(h('li.ngroup', { 'aria-hidden': 'true' }, refRangeLabel([it.refs[0]]).split(' ')[0]));
+      list.append(h('li.ngroup', { 'aria-hidden': 'true' }, bookName(book)));
       lastBook = book;
     }
     list.append(row(it));
@@ -46,13 +47,22 @@ export async function renderNotes() {
 
   root.replaceChildren(
     h('div.ntools',
-      seg('sort', { book: '依經卷', time: '依時間' }, '排序'),
-      seg('filter', { all: `全部 ${items.length}`, bookmark: `書籤 ${counts.bookmark}`, note: `筆記 ${counts.note}`, highlight: `重點 ${counts.highlight}` }, '篩選')),
-    shown.length ? list : h('p.hint.nempty', items.length ? (pref.filter === 'highlight' ? '還沒有畫重點。在讀經頁按右下角的筆，左右劃過經文就能畫。' : '沒有符合篩選的項目。') : '還沒有書籤或筆記。在讀經頁點節號選取經文，再按膠囊工具列的「書籤」或「筆記」；按右下角的筆可以畫重點。'),
+      seg('sort', { book: t('依經卷', 'By Book'), time: t('依時間', 'By Time') }, t('排序', 'Sort')),
+      seg('filter', {
+        all: `${t('全部', 'All')} ${items.length}`,
+        bookmark: `${t('書籤', 'Bookmarks')} ${counts.bookmark}`,
+        note: `${t('筆記', 'Notes')} ${counts.note}`,
+        highlight: `${t('重點', 'Highlights')} ${counts.highlight}`,
+      }, t('篩選', 'Filter'))),
+    shown.length ? list : h('p.hint.nempty', items.length
+      ? (pref.filter === 'highlight'
+        ? t('還沒有畫重點。在讀經頁按右下角的筆，左右劃過經文就能畫。', 'No highlights yet. Tap the pen button at the bottom right while reading, then swipe across verses to highlight.')
+        : t('沒有符合篩選的項目。', 'No items match this filter.'))
+      : t('還沒有書籤或筆記。在讀經頁點節號選取經文，再按膠囊工具列的「書籤」或「筆記」；按右下角的筆可以畫重點。', 'No bookmarks or notes yet. Tap a verse number while reading to select verses, then choose Bookmark or Note; tap the pen button at the bottom right to highlight.')),
     h('div.nio',
-      h('button.press.nbtn', { type: 'button', id: 'notes-export', onclick: doExport, disabled: !items.length }, '匯出 JSON'),
+      h('button.press.nbtn', { type: 'button', id: 'notes-export', onclick: doExport, disabled: !items.length }, t('匯出 JSON', 'Export JSON')),
       h('label.press.nbtn', { role: 'button', tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input').click(); } } },
-        '匯入 JSON', h('input#notes-import', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: doImport }))),
+        t('匯入 JSON', 'Import JSON'), h('input#notes-import', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: doImport }))),
   );
 }
 addEventListener('notes:changed', () => { if (!document.getElementById('view-notes').hidden) renderNotes(); });
@@ -63,14 +73,14 @@ function row(it) {
   const fg = h('div.nfg',
     h('a.nmain', { href: '#' + it.refs[0], 'data-ref': it.refs[0], draggable: 'false' },
       h('span.nhead',
-        h('i.nkind', { 'data-kind': it.kind, 'aria-label': KINDS[it.kind] }),
+        h('i.nkind', { 'data-kind': it.kind, 'aria-label': kindLabel(it.kind) }),
         h('b', label),
-        it.color ? h('i.ndot', { 'data-color': it.color, 'aria-label': `顏色：${COLORS[it.color]}` }) : null,
+        it.color ? h('i.ndot', { 'data-color': it.color, 'aria-label': t(`顏色：${colorLabel(it.color)}`, `Color: ${colorLabel(it.color)}`) }) : null,
         h('small.date', fmtDate(it.updated))),
       it.text ? h('span.ntext', it.text) : null),
-    h('button.press.nedit', { type: 'button', 'aria-label': `編輯 ${label}`, onclick: () => openEditor({ item: it, refs: it.refs }) }, icon('edit')),
-    h('button.press.ndel', { type: 'button', 'aria-label': `刪除 ${label}`, onclick: (e) => del(e.currentTarget.closest('li'), it) }, icon('close')));
-  const li = h('li.nrow', { 'data-id': it.id, 'data-kind': it.kind }, h('div.nunder', { 'aria-hidden': 'true' }, '刪除'), fg);
+    h('button.press.nedit', { type: 'button', 'aria-label': t(`編輯 ${label}`, `Edit ${label}`), onclick: () => openEditor({ item: it, refs: it.refs }) }, icon('edit')),
+    h('button.press.ndel', { type: 'button', 'aria-label': t(`刪除 ${label}`, `Delete ${label}`), onclick: (e) => del(e.currentTarget.closest('li'), it) }, icon('close')));
+  const li = h('li.nrow', { 'data-id': it.id, 'data-kind': it.kind }, h('div.nunder', { 'aria-hidden': 'true' }, t('刪除', 'Delete')), fg);
   swipe(li, fg, it);
   return li;
 }
@@ -85,14 +95,14 @@ function hlRow(it) {
   const fg = h('div.nfg',
     h('a.nmain', { href: '#' + it.refs[0], 'data-ref': it.refs[0], draggable: 'false' },
       h('span.nhead',
-        h('i.nkind', { 'data-kind': 'highlight', 'data-c': it.c, 'aria-label': KINDS.highlight }),
+        h('i.nkind', { 'data-kind': 'highlight', 'data-c': it.c, 'aria-label': kindLabel('highlight') }),
         h('b', label), h('small.nline', lineLabel(it.line)),
         h('small.date', fmtDate(it.updated))),
       h('span.ntext.nquote', qlang, m),
       it.note ? h('span.ntext.nnote', it.note) : null),
-    h('button.press.nedit', { type: 'button', 'aria-label': `註記 ${label}`, onclick: () => editItemNote(it) }, icon('edit')),
-    h('button.press.ndel', { type: 'button', 'aria-label': `刪除 ${label}`, onclick: (e) => del(e.currentTarget.closest('li'), it) }, icon('close')));
-  const li = h('li.nrow', { 'data-id': it.id, 'data-kind': it.kind }, h('div.nunder', { 'aria-hidden': 'true' }, '刪除'), fg);
+    h('button.press.nedit', { type: 'button', 'aria-label': t(`註記 ${label}`, `Annotate ${label}`), onclick: () => editItemNote(it) }, icon('edit')),
+    h('button.press.ndel', { type: 'button', 'aria-label': t(`刪除 ${label}`, `Delete ${label}`), onclick: (e) => del(e.currentTarget.closest('li'), it) }, icon('close')));
+  const li = h('li.nrow', { 'data-id': it.id, 'data-kind': it.kind }, h('div.nunder', { 'aria-hidden': 'true' }, t('刪除', 'Delete')), fg);
   swipe(li, fg, it);
   return li;
 }
@@ -154,7 +164,8 @@ async function del(li, it, velocity = 0) {
       spring({ from: dy, to: 0, onUpdate: (v) => { x.style.transform = Math.abs(v) < 0.5 ? '' : `translate3d(0,${v}px,0)`; } });
     }
     await removeItem(it.id);
-    toast(`已刪除${KINDS[it.kind]}：${refRangeLabel(it.refs)}`, { action: '復原', onAction: async () => { await putRaw(it); toast('已復原'); } });
+    toast(t(`已刪除${kindLabel(it.kind)}：${refRangeLabel(it.refs)}`, `Deleted ${kindLabel(it.kind).toLowerCase()}: ${refRangeLabel(it.refs)}`),
+      { action: t('復原', 'Undo'), onAction: async () => { await putRaw(it); toast(t('已復原', 'Restored')); } });
   };
   if (li._slideOut && !reducedMotion.matches) li._slideOut(velocity, finish); else finish();
 }
@@ -167,7 +178,7 @@ async function doExport() {
   const a = h('a', { href: URL.createObjectURL(blob), download: name });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast(`已匯出 ${data.count} 筆`);
+  toast(t(`已匯出 ${data.count} 筆`, `Exported ${data.count} items`));
 }
 
 async function doImport(e) {
@@ -176,14 +187,17 @@ async function doImport(e) {
   if (!f) return;
   let data;
   try {
-    if (f.size > 20 * 1024 * 1024) throw new Error('檔案太大');
+    if (f.size > 20 * 1024 * 1024) throw new Error(t('檔案太大', 'File is too large'));
     data = JSON.parse(await f.text());
-  } catch (err) { report(`匯入失敗：不是有效的 JSON（${err.message}）`, true); return; }
+  } catch (err) { report(t(`匯入失敗：不是有效的 JSON（${err.message}）`, `Import failed: invalid JSON (${err.message})`), true); return; }
   try {
     const r = await importJSON(data);
-    report(`匯入完成：新增 ${r.added}、更新 ${r.updated}、重複略過 ${r.duplicates}${r.invalid.length ? `、格式錯誤 ${r.invalid.length}` : ''}`,
-      false, r.invalid.slice(0, 5).map(x => `第 ${x.index + 1} 筆：${x.reason}`));
-  } catch (err) { report(`匯入失敗：${err.message}`, true); }
+    report(
+      isEn()
+        ? `Import complete: ${r.added} added, ${r.updated} updated, ${r.duplicates} duplicates skipped${r.invalid.length ? `, ${r.invalid.length} invalid` : ''}`
+        : `匯入完成：新增 ${r.added}、更新 ${r.updated}、重複略過 ${r.duplicates}${r.invalid.length ? `、格式錯誤 ${r.invalid.length}` : ''}`,
+      false, r.invalid.slice(0, 5).map(x => (isEn() ? `Item ${x.index + 1}: ${x.reason}` : `第 ${x.index + 1} 筆：${x.reason}`)));
+  } catch (err) { report(t(`匯入失敗：${err.message}`, `Import failed: ${err.message}`), true); }
 }
 function report(msg, bad, details = []) {
   renderNotes().then(() => {
