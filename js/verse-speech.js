@@ -10,7 +10,7 @@ const MAQAF = '\u05BE';
 const PILCROW = /¶\s?/g;
 const CANTILLATION = /[\u0591-\u05AF\u05BD\u05C0]/g;
 
-export const VERSE_SPEECH_NOTE = '每節原文旁的喇叭朗讀整節原文，用的是這台裝置的現代希臘語（el-GR）或現代以色列希伯來語（he-IL），不是古音。聲調、母音符號和吟誦符號可能不準。語音要在系統裡安裝，有時需要網路，不是本 App 的離線語音包。';
+export const VERSE_SPEECH_NOTE = '每節原文旁的喇叭朗讀整節原文，用的是這台裝置的現代希臘語（el-GR）或現代以色列希伯來語（he-IL），不是古音。聲調、母音符號和吟誦符號可能不準。語音要在系統裏安裝，有時需要網路，不是本 App 的離線語音包。';
 
 const COPY = {
   el: {
@@ -193,7 +193,7 @@ function showPrompt(title, body, btn) {
 function errorBody(kind, err) {
   const name = COPY[kind]?.name || '對應的裝置語音';
   const why = err ? `（${err}）` : '';
-  return `朗讀沒有成功${why}。請確認系統裡的${name}語音仍可使用；有些裝置要連上網路。本 App 不會改用其他語言，也沒有離線語音包可下載。`;
+  return `朗讀沒有成功${why}。請確認系統裏的${name}語音仍可使用；有些裝置要連上網路。本 App 不會改用其他語言，也沒有離線語音包可下載。`;
 }
 
 function speakNow(btn, voice) {

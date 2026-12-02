@@ -615,7 +615,7 @@ function selectionBlocks() {
   ns.forEach((n, i) => {
     if (i) b.push({ rule: true });
     const o = oMap.get(n);
-    // 畫了重點的行：用畫面上的文字＋重點位置（js/highlight.js），截圖裡照樣畫出來
+    // 畫了重點的行：用畫面上的文字＋重點位置（js/highlight.js），截圖裏照樣畫出來
     const withMarks = (id, text) => { const hm = lineMarks(n, id); if (!hm) return { text: `${n} ${text}` }; const pre = `${n} `.length; return { text: `${n} ${hm.text}`, marks: hm.marks.map(x => ({ ...x, s: x.s + pre, e: x.e + pre })) }; };
     if (o) b.push({ ...withMarks('orig', verseText(o)), size: heb ? 21 : 18, font: heb ? 'hbo' : 'grc', dir: heb ? 'rtl' : null, lh: 1.7, gap: 8 });
     for (const [v, map] of tMaps) {
@@ -645,7 +645,7 @@ selbar.addEventListener('click', async (e) => {
   }
   if (act === 'bookmark') {
     const { existed } = await addBookmark(selectionKeys());
-    toast(existed ? `已經在書籤裡：${rangeLabel()}` : `已加入書籤：${rangeLabel()}`);
+    toast(existed ? `已經在書籤裏：${rangeLabel()}` : `已加入書籤：${rangeLabel()}`);
     clearSelection();
   }
   if (act === 'note') {

@@ -47,7 +47,7 @@ function render() {
     h('img', { src: 'icons/apple-touch-icon.png', alt: '' }),
     h('h2', { id: 'inst-title' }, '把原文對照聖經加到主畫面'),
     h('p', null, '以後像 App 一樣一點就開，沒有網路也能讀。'),
-    inLine() ? h('p.warn', null, '現在是在 LINE 裡面開啟，無法加到主畫面。請點右上角「⋯」，選「用預設瀏覽器開啟」。') : null,
+    inLine() ? h('p.warn', null, '現在是在 LINE 裏面開啟，無法加到主畫面。請點右上角「⋯」，選「用預設瀏覽器開啟」。') : null,
     deferred ? null : steps(),
     deferred ? h('button.go', { type: 'button', onclick: install }, '安裝到手機主畫面') : null,
     h('button.later', { type: 'button', onclick: close }, deferred ? '以後再說' : '我知道了'));

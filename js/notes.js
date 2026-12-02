@@ -17,6 +17,7 @@ const MAX_TEXT = 20000;
 let dbp = null;
 function db() {
   dbp ??= new Promise((resolve, reject) => {
+    let failed = false;
     const r = indexedDB.open('interlinear', 2);
     r.onupgradeneeded = (e) => {
       const d = r.result;
@@ -40,10 +41,10 @@ function db() {
         move('notes', 'note');
       }
     };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-    r.onblocked = () => reject(new Error('IndexedDB blocked'));
-  });
+    r.onsuccess = () => { if (failed) r.result.close(); else resolve(r.result); };
+    r.onerror = () => { failed = true; reject(r.error); };
+    r.onblocked = () => { failed = true; reject(new Error('IndexedDB blocked')); };
+  }).catch(err => { dbp = null; throw err; });
   return dbp;
 }
 async function tx(mode, fn) {

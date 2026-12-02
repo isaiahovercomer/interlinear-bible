@@ -98,10 +98,15 @@ export function openEditor({ refs, item = null, kind = 'note' }) {
     const save = async () => {
       const text = ta.value.trim();
       if (kind === 'note' && !text) { err.textContent = '筆記內容不能是空的。'; ta.focus(); return; }
-      const saved = await saveItem({ ...(item || {}), kind, refs: item?.refs || refs, text, color });
-      close(saved);
+      try {
+        const saved = await saveItem({ ...(item || {}), kind, refs: item?.refs || refs, text, color });
+        close(saved);
+      } catch { err.textContent = '儲存失敗。請確認瀏覽器允許儲存且空間足夠，關閉其他分頁後再試。'; }
     };
-    const del = async () => { await removeItem(item.id); close('deleted'); };
+    const del = async () => {
+      try { await removeItem(item.id); close('deleted'); }
+      catch { err.textContent = '刪除失敗。請確認瀏覽器允許儲存且空間足夠，關閉其他分頁後再試。'; }
+    };
     current = { cancel: (v) => close(null, v), save };
 
     el.replaceChildren(
