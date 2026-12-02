@@ -1,12 +1,13 @@
 // 原文入門 tab: a beginner's primer for Greek and Hebrew (docs/DESIGN.md §8).
 // All text comes from js/primer-data.js and is set as text nodes (h() / textContent), never innerHTML.
 // 🔊: the word card's pronunciation (js/speech.js: system voice first, else the on-device engine prompt).
-import { GREEK, HEBREW } from './primer-data.js';
+import { GREEK, HEBREW, GREEK_EN, HEBREW_EN } from './primer-data.js';
 import { sayWord } from './speech.js';
 import { h, $ } from './util.js';
 import { refLabel } from './ref.js';
-import { EDITIONS } from './editions.js';
+import { edFor } from './editions.js';
 import { copyWithToast, actButton } from './shot.js';
+import { isEn, t } from './i18n.js';
 
 const KEY = 'il.primer.lang';
 let navigate = () => {};
@@ -51,7 +52,7 @@ function table(rows, lang) {
 
 // ---------- letters ----------
 function greekLetter([up, lo, name, roman, tr, sound]) {
-  const b = h('button.pr-letter.press', { type: 'button', 'aria-label': `${up} ${lo}，${roman}，音譯 ${tr}，${sound}。點一下聽名稱` },
+  const b = h('button.pr-letter.press', { type: 'button', 'aria-label': t(`${up} ${lo}，${roman}，音譯 ${tr}，${sound}。點一下聽名稱`, `${up} ${lo}, ${roman}, transliteration ${tr}, ${sound}. Tap to hear name`) },
     h('span.pr-glyph', { lang: 'grc', 'aria-hidden': 'true' }, `${up} ${lo}`),
     h('span.pr-name', { 'aria-hidden': 'true' }, roman),
     h('span.pr-tr', { 'aria-hidden': 'true' }, tr),
@@ -60,9 +61,9 @@ function greekLetter([up, lo, name, roman, tr, sound]) {
   return b;
 }
 function hebrewLetter([glyph, fin, , roman, tr, sound, say, heb]) {
-  const b = h('button.pr-letter.press', { type: 'button', 'aria-label': `${glyph}${fin ? `，字尾 ${fin}` : ''}，${roman}，音譯 ${tr}，${sound}。點一下聽名稱` },
+  const b = h('button.pr-letter.press', { type: 'button', 'aria-label': t(`${glyph}${fin ? `，字尾 ${fin}` : ''}，${roman}，音譯 ${tr}，${sound}。點一下聽名稱`, `${glyph}${fin ? `, final ${fin}` : ''}, ${roman}, transliteration ${tr}, ${sound}. Tap to hear name`) },
     h('span.pr-glyph', { lang: 'hbo', dir: 'rtl', 'aria-hidden': 'true' }, glyph),
-    fin ? h('span.pr-final', { 'aria-hidden': 'true' }, '字尾 ', h('span', { lang: 'hbo' }, fin)) : null,
+    fin ? h('span.pr-final', { 'aria-hidden': 'true' }, t('字尾 ', 'Final '), h('span', { lang: 'hbo' }, fin)) : null,
     h('span.pr-name', { 'aria-hidden': 'true' }, roman),
     h('span.pr-tr', { 'aria-hidden': 'true' }, tr),
     h('span.pr-sound', { 'aria-hidden': 'true' }, sound));
@@ -77,21 +78,21 @@ function example(ex, lang) {
     h('div.pr-ex-head',
       h('span.pr-ex-w', { lang, dir: heb ? 'rtl' : null }, w.w),
       h('span.pr-ex-gloss', w.gloss),
-      sayBtn(`播放 ${w.read}`, heb ? wordH(w.w, w.say) : wordG(w.w))),
-    h('p.pr-step', h('b', '① 字母'), heb ? '（由右往左）' : ''),
+      sayBtn(t(`播放 ${w.read}`, `Play ${w.read}`), heb ? wordH(w.w, w.say) : wordG(w.w))),
+    h('p.pr-step', h('b', t('① 字母', '1. Letters')), heb ? t('（由右往左）', ' (right to left)') : ''),
     h('ol.pr-parts', { dir: heb ? 'rtl' : 'ltr' },
-      ...w.parts.map(([g, t]) => h('li', h('span.pr-part-g', { lang }, g), h('span.pr-part-t', { dir: 'ltr' }, t)))),
-    h('p.pr-step', h('b', '② 音節')),
+      ...w.parts.map(([g, tr]) => h('li', h('span.pr-part-g', { lang }, g), h('span.pr-part-t', { dir: 'ltr' }, tr)))),
+    h('p.pr-step', h('b', t('② 音節', '2. Syllables'))),
     h('p.pr-syl', { lang, dir: heb ? 'rtl' : null }, w.syl.join(' · ')),
-    h('p.pr-step', h('b', '③ 讀音 '), h('span.pr-read', w.read))));
-  const go = h('button.pr-go.press', { type: 'button' }, `到${refLabel(ex.ref)} 讀經 →`);
+    h('p.pr-step', h('b', t('③ 讀音 ', '3. Reading ')), h('span.pr-read', w.read))));
+  const go = h('button.pr-go.press', { type: 'button' }, t(`到${refLabel(ex.ref)} 讀經 →`, `Open ${refLabel(ex.ref)} →`));
   go.addEventListener('click', () => navigate(ex.ref));
-  const copyTxt = () => [ex.words.map(w => w.w).join(' '), `讀作：${ex.whole}`,
-    ...ex.words.map(w => `${w.w}　${w.read}　${w.gloss}`), `${ex.label}「${ex.meaning}……」`].join('\n');
+  const copyTxt = () => [ex.words.map(w => w.w).join(' '), t(`讀作：${ex.whole}`, `Reading: ${ex.whole}`),
+    ...ex.words.map(w => `${w.w}  ${w.read}  ${w.gloss}`), isEn() ? `${ex.label} “${ex.meaning}…”` : `${ex.label}「${ex.meaning}……」`].join('\n');
   return [
     h('div.pr-ex-acts', actButton('copy', () => copyWithToast(copyTxt()))),
     h('p.pr-ex-verse', { lang, dir: heb ? 'rtl' : null }, ex.words.map(w => w.w).join(' ')),
-    h('p.pr-ex-mean', `${ex.label}「${ex.meaning}……」｜全句讀作：`, h('span.pr-read', ex.whole)),
+    h('p.pr-ex-mean', isEn() ? `${ex.label} “${ex.meaning}…” | Read as: ` : `${ex.label}「${ex.meaning}……」｜全句讀作：`, h('span.pr-read', ex.whole)),
     h('ol.pr-ex', ...words),
     go,
   ];
@@ -107,17 +108,17 @@ function quiz(letters, lang, glyphOf, optOf) {
   function next() {
     answer = Math.floor(Math.random() * letters.length);
     const opts = [answer, ...pick(3, answer)].sort(() => Math.random() - 0.5);
-    const card = h('div.pr-quiz-card', { lang, dir: lang === 'hbo' ? 'rtl' : null, 'data-key': String(answer), 'aria-label': '這是哪個字母？' }, glyphOf(letters[answer]));
-    const optsEl = h('div.pr-quiz-opts', { role: 'group', 'aria-label': '選項' }, ...opts.map(k => {
+    const card = h('div.pr-quiz-card', { lang, dir: lang === 'hbo' ? 'rtl' : null, 'data-key': String(answer), 'aria-label': t('這是哪個字母？', 'Which letter is this?') }, glyphOf(letters[answer]));
+    const optsEl = h('div.pr-quiz-opts', { role: 'group', 'aria-label': t('選項', 'Choices') }, ...opts.map(k => {
       const b = h('button.pr-opt.press', { type: 'button', 'data-key': String(k) }, optOf(letters[k]));
       b.addEventListener('click', () => choose(b, k, optsEl));
       return b;
     }));
-    const nextBtn = h('button.pr-next.press', { type: 'button', hidden: true }, '下一題');
+    const nextBtn = h('button.pr-next.press', { type: 'button', hidden: true }, t('下一題', 'Next'));
     nextBtn.addEventListener('click', () => { next(); box.querySelector('.pr-opt')?.focus(); });
     box.replaceChildren(card, optsEl, live, score, nextBtn);
     live.textContent = '';
-    score.textContent = total ? `答對 ${right} / ${total}` : '點選這個字母的名稱';
+    score.textContent = total ? t(`答對 ${right} / ${total}`, `Score ${right} / ${total}`) : t('點選這個字母的名稱', 'Tap the name of this letter');
   }
   function choose(b, k, optsEl) {
     if (optsEl.dataset.done) return;
@@ -130,8 +131,8 @@ function quiz(letters, lang, glyphOf, optOf) {
       if (+o.dataset.key === answer) o.classList.add('right');
     }
     if (!ok) b.classList.add('wrong');
-    live.textContent = ok ? '答對了！' : `再想想：正確答案是 ${optOf(letters[answer])}`;
-    score.textContent = `答對 ${right} / ${total}`;
+    live.textContent = ok ? t('答對了！', 'Correct!') : t(`再想想：正確答案是 ${optOf(letters[answer])}`, `Not quite — the answer is ${optOf(letters[answer])}`);
+    score.textContent = t(`答對 ${right} / ${total}`, `Score ${right} / ${total}`);
     const nb = box.querySelector('.pr-next');
     nb.hidden = false;
     nb.focus();
@@ -140,69 +141,77 @@ function quiz(letters, lang, glyphOf, optOf) {
   return box;
 }
 
-const edNote = (lang) => { const e = EDITIONS[lang]; return h('p.pr-ed', h('b', `本 App 的${e.label}`), `${e.name}，${e.note}。`); };
+const edNote = (lang) => {
+  const e = edFor(lang);
+  return h('p.pr-ed', h('b', t(`本 App 的${e.label}`, `${e.label} in this app: `)), isEn() ? `${e.name}. ${e.note}.` : `${e.name}，${e.note}。`);
+};
 
 // ---------- the two languages ----------
 function greekPage() {
-  const g = GREEK;
+  const en = isEn();
+  const g = en ? GREEK_EN : GREEK;
   return [
     h('p.pr-intro', g.intro),
     edNote('grc'),
-    section('pr-g-alpha', '1. 字母表',
-      p('大寫｜小寫，下面是名稱、音譯和讀音。點字母聽名稱。'),
+    section('pr-g-alpha', t('1. 字母表', '1. Alphabet'),
+      p(t('大寫｜小寫，下面是名稱、音譯和讀音。點字母聽名稱。', 'Upper | lower case, with name, transliteration, and sound. Tap any letter to hear its name.')),
       h('div.pr-grid', ...g.letters.map(greekLetter))),
-    section('pr-g-diph', '2. 雙母音',
-      p('兩個母音連在一起唸成一個音：'),
-      h('dl.pr-rows', ...g.diphthongs.flatMap(([a, tr, s]) => [h('dt', { lang: 'grc' }, a), h('dd', h('i', tr), '　', s)]))),
-    section('pr-g-marks', '3. 讀音記號',
-      h('dl.pr-rows.pr-marks', ...g.marks.flatMap(([a, n, t]) => [h('dt', { lang: 'grc' }, a), h('dd', h('b', n), '：', t)])),
+    section('pr-g-diph', t('2. 雙母音', '2. Diphthongs'),
+      p(t('兩個母音連在一起唸成一個音：', 'Two vowels pronounced together as a single sound:')),
+      h('dl.pr-rows', ...g.diphthongs.flatMap(([a, tr, s]) => [h('dt', { lang: 'grc' }, a), h('dd', h('i', tr), en ? '  ' : '　', s)]))),
+    section('pr-g-marks', t('3. 讀音記號', '3. Reading Marks'),
+      h('dl.pr-rows.pr-marks', ...g.marks.flatMap(([a, n, txt]) => [h('dt', { lang: 'grc' }, a), h('dd', h('b', n), en ? ': ' : '：', txt)])),
       h('p.hint', g.breathingNote)),
-    section('pr-g-syl', '4. 音節', list(g.syllables)),
-    section('pr-g-struct', '5. 字的結構', ...g.structure.map(s => h('div.pr-card', h('h3', s.title), p(s.text), s.rows ? table(s.rows, 'grc') : null))),
-    section('pr-g-ex', '6. 實例：一步步拼讀', ...example(g.example, 'grc')),
-    section('pr-g-quiz', '7. 字母小測驗', quiz(g.letters, 'grc', (l) => `${l[0]} ${l[1]}`, (l) => `${l[3]}（${l[4]}）`)),
+    section('pr-g-syl', t('4. 音節', '4. Syllables'), list(g.syllables)),
+    section('pr-g-struct', t('5. 字的結構', '5. Word Structure'), ...g.structure.map(s => h('div.pr-card', h('h3', s.title), p(s.text), s.rows ? table(s.rows, 'grc') : null))),
+    section('pr-g-ex', t('6. 實例：一步步拼讀', '6. Worked Example: Step-by-Step'), ...example(g.example, 'grc')),
+    section('pr-g-quiz', t('7. 字母小測驗', '7. Alphabet Quiz'), quiz(g.letters, 'grc', (l) => `${l[0]} ${l[1]}`, (l) => (en ? `${l[3]} (${l[4]})` : `${l[3]}（${l[4]}）`))),
   ];
 }
 
 function hebrewPage() {
-  const x = HEBREW;
+  const en = isEn();
+  const x = en ? HEBREW_EN : HEBREW;
   return [
     h('p.pr-intro', x.intro),
     edNote('hbo'),
-    section('pr-h-rtl', '1. 由右往左', list(x.rtl, 'ul'),
+    section('pr-h-rtl', t('1. 由右往左', '1. Right to Left'), list(x.rtl, 'ul'),
       h('div.pr-rtl-demo', { 'aria-hidden': 'true' },
-        h('span.pr-arrow', '←'), h('span', { lang: 'hbo', dir: 'rtl' }, 'בְּרֵאשִׁית בָּרָא אֱלֹהִים'), h('span.pr-arrow', '開始'))),
-    section('pr-h-alpha', '2. 子音字母',
-      p('22 個子音，從右上開始讀。點字母聽名稱。'),
+        h('span.pr-arrow', '←'), h('span', { lang: 'hbo', dir: 'rtl' }, 'בְּרֵאשִׁית בָּרָא אֱלֹהִים'), h('span.pr-arrow', t('開始', 'Start')))),
+    section('pr-h-alpha', t('2. 子音字母', '2. Consonant Alphabet'),
+      p(t('22 個子音，從右上開始讀。點字母聽名稱。', '22 consonants, read starting from top right. Tap any letter to hear its name.')),
       h('div.pr-grid.pr-grid-he', { dir: 'rtl' }, ...x.letters.map(hebrewLetter)),
       h('p.hint', x.finals),
-      h('h3', '容易看錯的字母'),
+      h('h3', t('容易看錯的字母', 'Look-Alike Letters')),
       table(x.lookalikes, 'hbo')),
-    section('pr-h-dagesh', '3. 字母中的點（dagesh）', ...x.dagesh.map(d => h('div.pr-card', h('h3', d.title), p(d.text)))),
-    section('pr-h-vowels', '4. 母音記號（niqqud）',
-      p('用 מ（m）示範位置；表中由上到下依 a、e、i、o、u 五類排列。'),
-      h('div.pr-vtable', { role: 'table', 'aria-label': '希伯來文母音表' },
-        h('div.pr-vrow.pr-vhead', { role: 'row' }, ...['記號', '名稱', '長短', '讀音'].map(t => h('span', { role: 'columnheader' }, t))),
+    section('pr-h-dagesh', t('3. 字母中的點（dagesh）', '3. Dot Inside Letters (Dagesh)'), ...x.dagesh.map(d => h('div.pr-card', h('h3', d.title), p(d.text)))),
+    section('pr-h-vowels', t('4. 母音記號（niqqud）', '4. Vowel Points (Niqqud)'),
+      p(t('用 מ（m）示範位置；表中由上到下依 a、e、i、o、u 五類排列。', 'Shown on מ (m) to illustrate placement, grouped by a, e, i, o, u.')),
+      h('div.pr-vtable', { role: 'table', 'aria-label': t('希伯來文母音表', 'Hebrew vowel table') },
+        h('div.pr-vrow.pr-vhead', { role: 'row' }, ...(en ? ['Mark', 'Name', 'Length', 'Sound'] : ['記號', '名稱', '長短', '讀音']).map(txt => h('span', { role: 'columnheader' }, txt))),
         ...x.vowels.map(([m, n, , len, tr, s]) => h('div.pr-vrow', { role: 'row' },
           h('span.pr-vm', { role: 'cell', lang: 'hbo', dir: 'rtl' }, m),
           h('span', { role: 'cell' }, n),
           h('span', { role: 'cell' }, len),
           h('span', { role: 'cell' }, h('i', tr), ' ', s)))),
       h('p.hint', x.vowelNote),
-      h('div.pr-card', h('h3', 'Shewa ְ：唸或不唸？'),
+      h('div.pr-card', h('h3', t('Shewa ְ：唸或不唸？', 'Shewa ְ: Vocal or Silent?')),
         p(x.shewa.note),
-        h('p', h('b', '要唸（有聲）：')), list(x.shewa.vocal, 'ul'),
-        h('p', h('b', '不唸（無聲）：')), list(x.shewa.silent, 'ul'))),
-    section('pr-h-more', '5. 其他記號', ...x.more.map(m => h('div.pr-card', h('h3', m.title),
+        h('p', h('b', t('要唸（有聲）：', 'Pronounced (Vocal):'))), list(x.shewa.vocal, 'ul'),
+        h('p', h('b', t('不唸（無聲）：', 'Not pronounced (Silent):'))), list(x.shewa.silent, 'ul'))),
+    section('pr-h-more', t('5. 其他記號', '5. Other Marks'), ...x.more.map(m => h('div.pr-card', h('h3', m.title),
       m.sample ? h('p.pr-sample', { lang: 'hbo', dir: 'rtl' }, m.sample) : null, p(m.text)))),
-    section('pr-h-syl', '6. 音節', list(x.syllables)),
-    section('pr-h-struct', '7. 字的結構', ...x.structure.map(s => h('div.pr-card', h('h3', s.title), p(s.text), s.rows ? table(s.rows, 'hbo') : null))),
-    section('pr-h-ex', '8. 實例：一步步拼讀', ...example(x.example, 'hbo')),
-    section('pr-h-quiz', '9. 字母小測驗', quiz(x.letters, 'hbo', (l) => l[0].split(' ')[0], (l) => `${l[3]}（${l[4]}）`)),
+    section('pr-h-syl', t('6. 音節', '6. Syllables'), list(x.syllables)),
+    section('pr-h-struct', t('7. 字的結構', '7. Word Structure'), ...x.structure.map(s => h('div.pr-card', h('h3', s.title), p(s.text), s.rows ? table(s.rows, 'hbo') : null))),
+    section('pr-h-ex', t('8. 實例：一步步拼讀', '8. Worked Example: Step-by-Step'), ...example(x.example, 'hbo')),
+    section('pr-h-quiz', t('9. 字母小測驗', '9. Alphabet Quiz'), quiz(x.letters, 'hbo', (l) => l[0].split(' ')[0], (l) => (en ? `${l[3]} (${l[4]})` : `${l[3]}（${l[4]}）`))),
   ];
 }
 
-const PAGES = { grc: { label: '希臘文', native: 'Ἑλληνικά', build: greekPage }, hbo: { label: '希伯來文', native: 'עברית', build: hebrewPage } };
+const PAGES = {
+  grc: { label: () => t('希臘文', 'Greek'), native: 'Ἑλληνικά', build: greekPage },
+  hbo: { label: () => t('希伯來文', 'Hebrew'), native: 'עברית', build: hebrewPage },
+};
 
 function show(lang) {
   for (const [k, pg] of Object.entries(PAGES)) {
@@ -219,11 +228,11 @@ export function renderPrimer() {
   if (built) return;
   built = true;
   const root = $('#primer-body');
-  const tabs = h('div.pr-switch', { role: 'tablist', 'aria-label': '選擇語言' });
+  const tabs = h('div.pr-switch', { role: 'tablist', 'aria-label': t('選擇語言', 'Choose language') });
   const panels = [];
   for (const [k, pg] of Object.entries(PAGES)) {
     pg.tab = h(`button#pr-tab-${k}.press`, { type: 'button', role: 'tab', 'aria-controls': `pr-panel-${k}`, 'data-lang': k },
-      h('span', pg.label), h('span.pr-native', { lang: k, dir: k === 'hbo' ? 'rtl' : null }, pg.native));
+      h('span', pg.label()), h('span.pr-native', { lang: k, dir: k === 'hbo' ? 'rtl' : null }, pg.native));
     pg.tab.addEventListener('click', () => show(k));
     pg.panel = h(`div#pr-panel-${k}.pr-panel`, { role: 'tabpanel', 'aria-labelledby': `pr-tab-${k}`, tabindex: '0' }, ...pg.build());
     tabs.append(pg.tab);
@@ -239,4 +248,10 @@ export function renderPrimer() {
   let lang = 'grc';
   try { if (localStorage.getItem(KEY) === 'hbo') lang = 'hbo'; } catch {}
   show(lang);
+}
+
+export function refreshPrimerLang() {
+  if (!built) return;
+  built = false;
+  renderPrimer();
 }

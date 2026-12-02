@@ -1,5 +1,6 @@
 // App bootstrap: data init, tabs (View Transitions), bars, routing, service worker.
 import { init, store } from './data.js';
+import { initI18n, onLangChange, t } from './i18n.js';
 import { apply as applySettings, onChange, settings } from './settings.js';
 import { setScript } from './zh.js';
 import { parseKey, parseRef } from './ref.js';
@@ -7,16 +8,18 @@ import { BOOK } from './books.js';
 import * as reader from './reader.js';
 import { stopVerseSpeech } from './verse-speech.js';
 import { sheet } from './sheet.js';
-import { initPicker, openPicker, close as closePicker, isOpen as pickerOpen } from './picker.js';
+import { initPicker, renderPicker, openPicker, close as closePicker, isOpen as pickerOpen } from './picker.js';
 import { initSearch, run as runSearch } from './search.js';
 import { renderSettings } from './views.js';
-import { initPrimer, renderPrimer } from './primer.js';
+import { initPrimer, renderPrimer, refreshPrimerLang } from './primer.js';
 import { renderNotes, initNotes, showFilter } from './notesview.js';
-import { initHome, homeReady, renderHome, lastRead, DEFAULT_START, dailyReady } from './home.js';
+import { initHome, homeReady, renderHome, refreshHomeLang, prefetchMorningRevival, lastRead, DEFAULT_START, dailyReady } from './home.js';
 import { initTour, maybeStartTour, tourActive } from './tour.js';
 import { maybeInstallPrompt } from './install.js';
-import { initHighlight, setTab as hlTab, barOpen as hlOpen } from './highlight.js';
+import { initHighlight, refreshHighlightLang, setTab as hlTab, barOpen as hlOpen } from './highlight.js';
 import { $, $$, h, transition, toast } from './util.js';
+
+initI18n();
 
 // ?install=1（LINE 圖卡「加到手機主畫面」）：一打開就顯示加到主畫面的提示，這次不跑教學
 const installing = maybeInstallPrompt();
@@ -107,17 +110,30 @@ async function boot() {
   initHome({ onNavigate: navigate, onTab: setTab });
   initPrimer({ onNavigate: navigate });
   initTour({ setTab, tab: () => tab, toast, chapter: () => reader.current() || lastRead() || DEFAULT_START, daily: dailyReady });
-  if (!deepLink) showTab('home'); // before the first await: no flash of the empty reader
+  if (!deepLink) {
+    showTab('home'); // before the first await: no flash of the empty reader
+    prefetchMorningRevival(); // fetch morning-revival.json in parallel with manifest.json/books.json
+  }
   try {
     await init();
   } catch (err) {
     if (tab === 'home') showTab('read');
-    $('#pager').children[1].replaceChildren(h('p.empty', `無法載入資料（${err.message}）。請確認資料目錄設定。`));
+    $('#pager').children[1].replaceChildren(h('p.empty', t(`無法載入資料（${err.message}）。請確認資料目錄設定。`, `Unable to load data (${err.message}). Please check the data directory setting.`)));
     $('#pager').scrollLeft = $('#pager').clientWidth;
     return;
   }
   initPicker({ onNavigate: navigate }); // after init(): greys out testaments the manifest lacks
-  homeReady();
+  await homeReady();
+  onLangChange(() => {
+    refreshHomeLang();
+    renderPicker();
+    reader.refreshLang();
+    refreshHighlightLang();
+    refreshPrimerLang();
+    if (tab === 'settings') renderSettings();
+    if (tab === 'notes') renderNotes();
+    if (sheet.open) sheet.close();
+  });
   onChange((keys) => { if (keys.some(k => k === 'theme')) {/* applied via CSS vars */} });
   if (deepLink) await reader.open(deepLink, { v: deepLink.v });
   document.documentElement.dataset.ready = '1';
@@ -139,6 +155,6 @@ if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('n
       location.reload();
       return;
     }
-    toast('App 已更新到新版本', { action: '重新整理', ms: 8000, onAction: () => location.reload() });
+    toast(t('App 已更新到新版本', 'App updated to a new version'), { action: t('重新整理', 'Reload'), ms: 8000, onAction: () => location.reload() });
   });
 }

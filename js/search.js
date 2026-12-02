@@ -8,6 +8,7 @@ import { h, $ } from './util.js';
 import { detectQuery } from './normalize.js';
 import { readySearch, toTrad, forSet } from './zh.js';
 import { describeSources, slimChapter } from './search-sources.js';
+import { isEn, t } from './i18n.js';
 
 const form = $('#search-form');
 const q = $('#search-q');
@@ -23,7 +24,7 @@ export function initSearch({ onNavigate }) {
   (self.requestIdleCallback || ((f) => setTimeout(f, 1500)))(warm);
 }
 
-const GROUPS = [['orig', '原文'], ['zh', '中文'], ['en', '英文']];
+const GROUPS = [['orig', '原文', 'Original'], ['zh', '中文', 'Chinese'], ['en', '英文', 'English']];
 const FIRST = 50;   // rows per group on the first paint
 const PAGE = 100;   // rows added by 顯示更多 (fetched on demand by the index worker)
 const LIMIT = 1000; // rows listed per group at most (counts stay exact)
@@ -96,7 +97,7 @@ function canonical(keys) {
 }
 
 async function strongSearch(s) {
-  out.replaceChildren(h('p.hint', '搜尋中…'));
+  out.replaceChildren(h('p.hint', t('搜尋中…', 'Searching…')));
   // a bare number whose occurrences are split by sense (H2617 → H2617A/B) merges its variants (dict `see`)
   const ePromise = dictEntry(s).catch(() => null);
   const [refs, e, z] = await Promise.all([
@@ -104,10 +105,10 @@ async function strongSearch(s) {
     ePromise, dictZh(s).catch(() => null)]);
   const lang = s[0] === 'H' ? 'hbo' : 'grc';
   out.replaceChildren(
-    h('div.res-head', h('b', s), e || z ? [' ', h('span', { lang }, e?.lemma || z?.lemma || ''), ' ', h('small', e?.gloss || '')] : null, h('small.cnt', ` ${refs.length} 處`)),
-    z?.gloss ? h('p.res-zh', h('span.tag', '中文'), ' ', z.gloss, z.m ? h('small', `（${z.m}）`) : null) : null,
+    h('div.res-head', h('b', s), e || z ? [' ', h('span', { lang }, e?.lemma || z?.lemma || ''), ' ', h('small', e?.gloss || '')] : null, h('small.cnt', isEn() ? ` ${refs.length} occurrences` : ` ${refs.length} 處`)),
+    z?.gloss ? h('p.res-zh', h('span.tag', t('中文', 'Chinese')), ' ', z.gloss, z.m ? h('small', isEn() ? ` (${z.m})` : `（${z.m}）`) : null) : null,
     refs.length ? h('ol.reslist', refs.map(k => { const r = parseKey(k); return r ? h('li', h('a', { href: '#' + k, 'data-ref': k }, refLabel(r))) : null; }))
-      : h('p.hint', '索引中沒有這個編號。'),
+      : h('p.hint', t('索引中沒有這個編號。', 'This Strong’s number is not in the index.')),
   );
 }
 
@@ -147,16 +148,21 @@ async function keywordSearch(text, script) {
   const active = new Set(sources.filter(d => d.script === script).map(d => d.group));
 
   const bar = h('i');
-  const status = h('span', '搜尋中…');
+  const status = h('span', t('搜尋中…', 'Searching…'));
   const progress = h('div.search-progress', { role: 'status', 'aria-live': 'polite' }, h('div.sp-bar', bar), status);
   const groups = {};
-  const sections = GROUPS.map(([g, label]) => {
+  const en = isEn();
+  const sections = GROUPS.map(([g, zhL, enL]) => {
     const cnt = h('small.cnt', active.has(g) ? '0' : '—');
     const list = h('ol.reslist');
-    const empty = h('p.hint.g-empty', active.has(g) ? '' : (g === 'orig' ? '輸入希臘文或希伯來文以搜尋原文。' : g === 'zh' ? '輸入中文以搜尋中文譯本。' : '輸入英文以搜尋英文譯本（已讀過的章節）。'));
+    const empty = h('p.hint.g-empty', active.has(g) ? '' : (
+      g === 'orig' ? t('輸入希臘文或希伯來文以搜尋原文。', 'Enter Greek or Hebrew to search original texts.')
+        : g === 'zh' ? t('輸入中文以搜尋中文譯本。', 'Enter Chinese to search Chinese translations.')
+          : t('輸入英文以搜尋英文譯本（已讀過的章節）。', 'Enter English to search English translations (cached chapters).')
+    ));
     const more = h('div.g-more');
     groups[g] = { hits: [], shown: 0, want: FIRST, cnt, list, empty, more, total: 0, loading: false };
-    return h('section.res-group', { 'data-group': g, class: active.has(g) ? 'res-group' : 'res-group off' }, h('h3', label, ' ', cnt), list, empty, more);
+    return h('section.res-group', { 'data-group': g, class: active.has(g) ? 'res-group' : 'res-group off' }, h('h3', en ? enL : zhL, ' ', cnt), list, empty, more);
   });
   out.replaceChildren(progress, ...sections);
   out.dataset.qid = id;
@@ -173,7 +179,7 @@ function onMessage(e) {
   const s = state;
   if (m.type === 'progress') {
     s.bar.style.transform = `scaleX(${(m.done / m.total).toFixed(3)})`;
-    s.status.textContent = `搜尋中… ${m.label}`;
+    s.status.textContent = `${t('搜尋中…', 'Searching…')} ${m.label}`;
   } else if (m.type === 'counts') { // index worker: lower bounds until final
     s.indexed = true;
     s.final = m.final;
@@ -189,15 +195,15 @@ function onMessage(e) {
     for (const [g, n] of Object.entries(m.counts)) setCount(g, n);
     for (const [g, x] of Object.entries(s.groups)) {
       renderGroup(g);
-      if (s.active.has(g) && !x.total) x.empty.textContent = mode === 'exact' ? '沒有精確結果。試試「模糊」。' : '沒有結果。';
+      if (s.active.has(g) && !x.total) x.empty.textContent = mode === 'exact' ? t('沒有精確結果。試試「模糊」。', 'No exact matches. Try “Fuzzy”.') : t('沒有結果。', 'No results.');
     }
     const total = Object.values(m.counts).reduce((a, b) => a + b, 0);
     s.progress.classList.add('done');
-    s.status.textContent = `共 ${total} 筆（${mode === 'exact' ? '精確' : '模糊'}）`;
+    s.status.textContent = isEn() ? `${total} results (${mode === 'exact' ? 'Exact' : 'Fuzzy'})` : `共 ${total} 筆（${mode === 'exact' ? '精確' : '模糊'}）`;
     out.removeAttribute('aria-busy');
     state = { ...s, finished: true };
   } else if (m.type === 'error') {
-    s.status.textContent = `搜尋失敗：${m.message}`;
+    s.status.textContent = t(`搜尋失敗：${m.message}`, `Search failed: ${m.message}`);
     out.removeAttribute('aria-busy');
   }
 }
@@ -223,8 +229,8 @@ function renderGroup(g) {
   const rest = cap - x.shown;
   x.more.replaceChildren(
     rest > 0 ? h('button.linkbtn.press', { type: 'button', 'data-more': g, disabled: x.loading || null },
-      x.loading ? '載入中…' : `顯示更多（還有 ${rest} 筆）`) : '',
-    rest <= 0 && x.total > x.shown ? h('p.hint', `只列出前 ${x.shown} 筆，請縮小搜尋範圍。`) : '');
+      x.loading ? t('載入中…', 'Loading…') : (isEn() ? `Show more (${rest} remaining)` : `顯示更多（還有 ${rest} 筆）`)) : '',
+    rest <= 0 && x.total > x.shown ? h('p.hint', isEn() ? `Showing first ${x.shown} results. Please narrow your search.` : `只列出前 ${x.shown} 筆，請縮小搜尋範圍。`) : '');
 }
 function showMore(g) {
   const x = state?.groups[g];

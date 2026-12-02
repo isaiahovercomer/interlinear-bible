@@ -1,10 +1,11 @@
 // 首頁: 繼續閱讀 card, quick search, shortcuts, 今日晨興聖言經文（退回：今日經文）, 舊約／新約 book grid.
 import { store, chapter, originalFor, verseText } from './data.js';
 import { BOOK } from './books.js';
-import { parseKey, refLabel } from './ref.js';
+import { parseKey, refLabel, bookName } from './ref.js';
 import { enabledVersions } from './settings.js';
 import { bookGrid } from './picker.js';
 import { h, $ } from './util.js';
+import { isEn, t } from './i18n.js';
 
 const LAST_KEY = 'il.last';
 export const DEFAULT_START = { book: 'Matt', ch: 1 };
@@ -32,6 +33,18 @@ let navigate = () => {};
 let goTab = () => {};
 let ready = false;
 let votd = null; // 今日經文卡片：首頁第一次顯示時才抓（深層連結開啟時不抓），或使用教學預先要求
+let mrvPrefetch = null;
+let mrvCache = null;
+
+/** Start fetching morning-revival.json in parallel with manifest.json/books.json on a home visit. */
+export function prefetchMorningRevival() {
+  if (!mrvPrefetch && !mrvCache) {
+    mrvPrefetch = fetch(MRV_URL, { cache: 'no-cache' })
+      .then(r => (r.ok ? r.json() : null))
+      .catch(() => null);
+  }
+  return mrvPrefetch;
+}
 
 export function initHome({ onNavigate, onTab }) {
   navigate = onNavigate;
@@ -49,10 +62,28 @@ export function initHome({ onNavigate, onTab }) {
 }
 
 /** After data init(): version line, book grid, 今日經文. */
-export function homeReady() {
+export async function homeReady() {
   ready = true;
-  $('#home-books').replaceChildren(bookGrid({ scroller: $('#view-home'), onPick: (r) => navigate(r), current: lastRead, short: true }));
+  renderContinue();
+  if (!$('#view-home').hidden) {
+    // Wait briefly for the daily card before inserting #home-books to avoid first-load CLS.
+    await Promise.race([dailyReady(), new Promise(r => setTimeout(r, 600))]);
+  }
+  renderHomeBooks();
   renderHome();
+}
+
+export function renderHomeBooks() {
+  if (!ready) return;
+  $('#home-books').replaceChildren(bookGrid({ scroller: $('#view-home'), onPick: (r) => navigate(r), current: lastRead, short: true }));
+}
+
+export function refreshHomeLang() {
+  if (!ready) { renderContinue(); return; }
+  renderHomeBooks();
+  renderContinue();
+  votd = null;
+  if (!$('#view-home').hidden) dailyReady();
 }
 
 /** Refresh the parts that change while the app runs (called whenever 首頁 is shown). */
@@ -72,7 +103,7 @@ function renderContinue() {
   const r = last || DEFAULT_START;
   const btn = $('#home-continue');
   btn.dataset.ref = `${r.book}.${r.ch}`;
-  btn.querySelector('.hc-label').textContent = last ? '繼續閱讀' : '開始閱讀';
+  btn.querySelector('.hc-label').textContent = last ? t('繼續閱讀', 'Continue Reading') : t('開始閱讀', 'Start Reading');
   btn.querySelector('.hc-ref').textContent = refLabel(r);
   btn.querySelector('.hc-ver').textContent = ready ? versionLine(BOOK[r.book].testament) : '';
 }
@@ -123,7 +154,7 @@ async function renderDailyVerse() {
   if (!text) return;
   card.dataset.ref = `${r.book}.${r.ch}.${r.v}`;
   card.replaceChildren(
-    h('span.hc-label', '今日經文'),
+    h('span.hc-label', t('今日經文', 'Verse of the Day')),
     h('span.votd-text', { lang: ver.lang || 'zh-Hant' }, text),
     h('span.votd-ref', refLabel(r), h('small', ver.abbr)));
   card.onclick = () => navigate(r);
@@ -134,6 +165,7 @@ async function renderDailyVerse() {
 // morning-revival.json（站點根目錄，GitHub Actions 每天更新）：台北召會追求進度定週別，淡水會所晨興聖言給每天經文。
 export const MRV_URL = 'morning-revival.json';
 const WD = '日一二三四五六';
+const WD_EN = ["Lord's Day", 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** 台北時間的日期 YYYY-MM-DD 與星期（0 = 主日） */
 export function taipeiDay(now = new Date()) {
   const t = new Date(now.getTime() + 8 * 3600e3);
@@ -180,15 +212,24 @@ async function passage(ver, r) {
   return parts.join(' ') + ((r.v2 || r.v) > last && parts.length ? ' …' : '');
 }
 
-const mrvLabel = (r) => `${BOOK[r.book].zh} ${r.ch}:${r.v}${r.v2 ? '-' + r.v2 : ''}`;
+const mrvLabel = (r) => `${bookName(r.book)} ${r.ch}:${r.v}${r.v2 ? '-' + r.v2 : ''}`;
 
 async function renderMorningRevival() {
   const card = $('#home-mrv');
-  let json = null;
-  try {
-    const res = await fetch(MRV_URL, { cache: 'no-cache' });
-    if (res.ok) json = await res.json();
-  } catch { /* 離線又沒有快取 */ }
+  let json = mrvCache;
+  if (!json) {
+    try {
+      if (mrvPrefetch) {
+        const p = mrvPrefetch;
+        mrvPrefetch = null;
+        json = await p;
+      } else {
+        const res = await fetch(MRV_URL, { cache: 'no-cache' });
+        if (res.ok) json = await res.json();
+      }
+      if (json) mrvCache = json;
+    } catch { /* 離線又沒有快取 */ }
+  }
   const day = json && pickMorningRevival(json);
   if (!day) return false;
   const items = (await Promise.all(day.refs.map(async (r) => {
@@ -199,9 +240,10 @@ async function renderMorningRevival() {
     return text ? { r, ver, text } : null;
   }))).filter(Boolean);
   if (!items.length) return false;
-  const sub = [day.week, `週${WD[day.dow]}`].filter(Boolean).join(' · ') + (day.weekTitle ? `　${day.weekTitle}` : '');
+  const dayStr = isEn() ? WD_EN[day.dow] : `週${WD[day.dow]}`;
+  const sub = [day.week, dayStr].filter(Boolean).join(' · ') + (day.weekTitle ? (isEn() ? ` · ${day.weekTitle}` : `　${day.weekTitle}`) : '');
   card.replaceChildren(
-    h('span.hc-label', '今日晨興聖言經文'),
+    h('span.hc-label', t('今日晨興聖言經文', "Today's Morning Revival Verses")),
     h('span.mrv-week', sub),
     ...items.map(({ r, ver, text }) => {
       const b = h('button.mrv-item.press', { type: 'button', 'data-ref': `${r.book}.${r.ch}.${r.v}` },

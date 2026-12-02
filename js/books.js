@@ -78,9 +78,12 @@ const RAW = [
 const CHAPTERS = [50, 40, 27, 36, 34, 24, 21, 4, 31, 24, 22, 25, 29, 36, 10, 13, 10, 42, 150, 31, 12, 8, 66, 52, 5, 48, 12, 14, 3, 9, 1, 4, 7, 3, 3, 3, 2, 14, 4,
   28, 16, 24, 21, 28, 16, 16, 13, 6, 6, 4, 4, 5, 3, 6, 4, 3, 1, 13, 5, 5, 3, 5, 1, 1, 1, 22];
 
-export const BOOKS = RAW.map(([id, zh, abbr, en, alias], i) => ({
-  id, zh, abbr, en, alias: alias.split(' '), testament: i < 39 ? 'OT' : 'NT', chapters: CHAPTERS[i], order: i,
-}));
+export const BOOKS = RAW.map(([id, zh, abbr, en, alias], i) => {
+  const enShort = id.length <= 4 ? id : id.replace(/^(1|2|3)/, '$1').slice(0, 3);
+  return {
+    id, zh, abbr, en, enShort, alias: alias.split(' '), testament: i < 39 ? 'OT' : 'NT', chapters: CHAPTERS[i], order: i,
+  };
+});
 export const BOOK = Object.fromEntries(BOOKS.map(b => [b.id, b]));
 
 // Merge pipeline books.json (array or {books:[...]}) — tolerant of field names.

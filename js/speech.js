@@ -7,6 +7,7 @@
 import { TTS_VERSION, TTS_CACHE, TTS_FILES, TTS_BYTES } from './tts-info.js';
 import { greekText, greekIPA, hebrewText, heIPA } from './speech-text.js';
 import { h, toast } from './util.js';
+import { t } from './i18n.js';
 
 const FLAG = 'il.tts'; // localStorage: engine version that was downloaded completely
 const URLS = Object.keys(TTS_FILES).map(f => new URL(`../tts/${f}`, import.meta.url).href);
@@ -215,11 +216,11 @@ export function speechFor({ letter, surface, lemma, translit }) {
 function confirmDownload(host) {
   return new Promise((resolve) => {
     const dlg = h('dialog.note-dialog.tts-ask', { 'aria-labelledby': 'tts-ask-t' },
-      h('p#tts-ask-t', `發音需要下載語音引擎（約 ${TTS_MB} MB），要下載嗎？`),
-      BIG ? h('p.tts-ask-note', '檔案較大，建議使用 Wi-Fi 下載。') : null,
+      h('p#tts-ask-t', t(`發音需要下載語音引擎（約 ${TTS_MB} MB），要下載嗎？`, `Pronunciation requires downloading the voice engine (approx. ${TTS_MB} MB). Download now?`)),
+      BIG ? h('p.tts-ask-note', t('檔案較大，建議使用 Wi-Fi 下載。', 'Large download; Wi-Fi is recommended.')) : null,
       h('menu',
-        h('button.press', { type: 'button', value: 'no' }, '取消'),
-        h('button.primary.press', { type: 'button', value: 'yes' }, '下載')));
+        h('button.press', { type: 'button', value: 'no' }, t('取消', 'Cancel')),
+        h('button.primary.press', { type: 'button', value: 'yes' }, t('下載', 'Download'))));
     let answered = false;
     const done = (yes) => { if (answered) return; answered = true; dlg.close(); dlg.remove(); resolve(yes); };
     // keep taps / keys inside the dialog away from the sheet (drag, backdrop close, Escape close)
@@ -267,7 +268,7 @@ export async function sayWord(btn, getWord) {
     }
   }
   if (my !== seq) return;
-  if (!engineSupported() || !what.engine) { toast(what.engine ? '這個裝置無法播放發音' : '這個字沒有可用的讀音'); return; }
+  if (!engineSupported() || !what.engine) { toast(what.engine ? t('這個裝置無法播放發音', 'Pronunciation is not supported on this device') : t('這個字沒有可用的讀音', 'No pronunciation available for this word')); return; }
 
   // 等系統語音可能已過 1–3 秒：使用者若已離開（換分頁、關字卡），就不要在別的畫面跳出下載對話框
   if (!onScreen(btn)) return;
@@ -282,14 +283,14 @@ export async function sayWord(btn, getWord) {
     const pct = Math.min(100, Math.round(got / TTS_BYTES * 100));
     btn.dataset.p = pct;
     btn.style.setProperty('--p', pct);
-    btn.setAttribute('aria-label', `下載語音引擎 ${pct}%`);
+    btn.setAttribute('aria-label', t(`下載語音引擎 ${pct}%`, `Downloading voice engine ${pct}%`));
     prog.textContent = `${pct}% · ${mb(got)} / ${TTS_MB} MB`;
   };
   show(0);
   try {
     await download(show);
   } catch {
-    toast('語音引擎下載失敗，請檢查網路後再試');
+    toast(t('語音引擎下載失敗，請檢查網路後再試', 'Failed to download voice engine. Please check your connection and try again.'));
     return;
   } finally {
     btn.classList.remove('loading');
@@ -300,5 +301,5 @@ export async function sayWord(btn, getWord) {
     btn.style.removeProperty('--p');
   }
   stopAll();
-  try { await engineSay(what.engine); } catch { forgetEngine(); toast('語音引擎無法啟動'); }
+  try { await engineSay(what.engine); } catch { forgetEngine(); toast(t('語音引擎無法啟動', 'Unable to start voice engine')); }
 }

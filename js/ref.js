@@ -1,5 +1,6 @@
 // Scripture reference parser: 「約三16」「約3:16」「約翰福音3」「jn3:16」「John 3」「太5」…
 import { BOOKS, BOOK } from './books.js';
+import { isEn } from './i18n.js';
 
 const ZH_DIGIT = { 〇: 0, 零: 0, 一: 1, 壹: 1, 二: 2, 貳: 2, 兩: 2, 三: 3, 參: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const ZH_UNIT = { 十: 10, 拾: 10, 百: 100, 佰: 100 };
@@ -103,10 +104,19 @@ export function parseKey(k) {
   const m = /^([1-3]?[A-Za-z]+)\.(\d+)(?:\.(\d+))?$/.exec(k || '');
   return m && BOOK[m[1]] ? { book: m[1], ch: +m[2], ...(m[3] ? { v: +m[3] } : {}) } : null;
 }
-export const refLabel = (r) => `${BOOK[r.book]?.zh || r.book} ${r.ch}${r.v ? ':' + r.v : ''}`;
-export const refShort = (r) => `${BOOK[r.book]?.abbr || r.book}${r.ch}${r.v ? ':' + r.v : ''}`;
+export const bookName = (id) => {
+  const b = BOOK[id];
+  if (!b) return id;
+  return isEn() ? b.en : b.zh;
+};
+export const refLabel = (r) => `${bookName(r.book)} ${r.ch}${r.v ? ':' + r.v : ''}`;
+export const refShort = (r) => {
+  const b = BOOK[r.book];
+  if (isEn()) return `${b?.enShort || r.book} ${r.ch}${r.v ? ':' + r.v : ''}`;
+  return `${b?.abbr || r.book}${r.ch}${r.v ? ':' + r.v : ''}`;
+};
 
-/** ['John.3.16','John.3.17','John.3.19'] → 「約翰福音 3:16-17,19」 */
+/** ['John.3.16','John.3.17','John.3.19'] → 「約翰福音 3:16-17,19」 / "John 3:16-17,19" */
 export function refRangeLabel(keys) {
   const rs = (keys || []).map(parseKey).filter(Boolean);
   if (!rs.length) return '';
@@ -119,5 +129,5 @@ export function refRangeLabel(keys) {
     parts.push(i === j ? `${ns[i]}` : `${ns[i]}-${ns[j]}`);
     i = j;
   }
-  return `${BOOK[f.book]?.zh || f.book} ${f.ch}:${parts.join(',')}`;
+  return `${bookName(f.book)} ${f.ch}:${parts.join(',')}`;
 }

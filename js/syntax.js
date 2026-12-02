@@ -5,6 +5,7 @@
 import { syntaxChapter, syntaxInfo } from './data.js';
 import { h } from './util.js';
 import { icon } from './icons.js';
+import { isEn, t } from './i18n.js';
 
 // ---------- adapters ----------
 export const adapters = {
@@ -58,11 +59,13 @@ export async function syntaxVerses(lang, book, ch) {
 
 // ---------- labels ----------
 const ROLE_FALLBACK = { s: '主詞', v: '動詞', vc: '繫動詞', o: '受詞', o2: '第二受詞', io: '間接受詞', p: '補語', adv: '狀語', pp: '狀語', aux: '助詞' };
+const ROLE_FALLBACK_EN = { s: 'Subject', v: 'Verb', vc: 'Copula', o: 'Object', o2: '2nd Object', io: 'Indirect Object', p: 'Complement', adv: 'Adverbial', pp: 'Adverbial', aux: 'Auxiliary' };
 const CAT_FALLBACK = { cl: '子句', np: '名詞片語', pp: '介系詞片語', vp: '動詞片語', advp: '副詞片語', adv: '副詞片語', adjp: '形容詞片語', nump: '數詞片語', relp: '關係詞片語', cjp: '連接詞片語', ijp: '感嘆詞片語' };
+const CAT_FALLBACK_EN = { cl: 'Clause', np: 'Noun Phrase', pp: 'Prepositional Phrase', vp: 'Verb Phrase', advp: 'Adverb Phrase', adv: 'Adverb Phrase', adjp: 'Adjective Phrase', nump: 'Numeral Phrase', relp: 'Relative Phrase', cjp: 'Conjunction Phrase', ijp: 'Interjection Phrase' };
 // colour group per role (CSS: [data-rg]); c = clause conjunction (cjp, or a conjunction word without a role)
 const GROUP = { s: 's', v: 'v', vc: 'v', o: 'o', o2: 'o', io: 'o', p: 'p', adv: 'a', pp: 'a', aux: 'x' };
 const COLOURED = new Set(['s', 'v', 'o', 'p', 'a', 'c']);
-const LEGEND = [['s', '主詞'], ['v', '動詞／述語'], ['o', '受詞'], ['p', '補語'], ['a', '修飾語／副詞'], ['c', '連接詞']];
+const LEGEND = [['s', '主詞', 'Subject'], ['v', '動詞／述語', 'Verb / Predicate'], ['o', '受詞', 'Object'], ['p', '補語', 'Complement'], ['a', '修飾語／副詞', 'Modifier / Adverbial'], ['c', '連接詞', 'Conjunction']];
 
 /** Is the leaf a conjunction? Greek CONJ / COND; Hebrew (OSHB) part-of-speech C, per morpheme. */
 function isConj(w, p, lang) {
@@ -78,8 +81,9 @@ function isConj(w, p, lang) {
  * Render a tree. opts: {lang, words (verse w[]), focus (word index to mark), onWord(i)}
  */
 export function renderTree(tree, { lang = 'grc', words = [], focus = null, onWord, labels = {} } = {}) {
-  const roles = { ...ROLE_FALLBACK, ...(labels.roles || {}) };
-  const cats = { ...CAT_FALLBACK, ...(labels.cats || {}) };
+  const en = isEn();
+  const roles = en ? ROLE_FALLBACK_EN : { ...ROLE_FALLBACK, ...(labels.roles || {}) };
+  const cats = en ? CAT_FALLBACK_EN : { ...CAT_FALLBACK, ...(labels.cats || {}) };
   const rtl = lang === 'hbo';
   const wordText = (leaf) => {
     if (leaf.w == null) return leaf.x || '∅';
@@ -114,19 +118,21 @@ export function renderTree(tree, { lang = 'grc', words = [], focus = null, onWor
     const group = h('ul.syn-kids', { role: 'group', id }, n.kids.map(k => build(k, depth + 1, rg || up)));
     return h('li.syn-node', { role: 'treeitem', 'aria-expanded': 'true', 'data-rg': rg, 'data-cat': n.cat || '' },
       h('div.syn-row',
-        h('button.syn-tog.press', { type: 'button', 'aria-controls': id, 'aria-label': '收合／展開' }, icon('down')),
+        h('button.syn-tog.press', { type: 'button', 'aria-controls': id, 'aria-label': t('收合／展開', 'Collapse / Expand') }, icon('down')),
         n.role ? h('span.syn-role', roles[n.role] || n.role) : null,
-        h('span.syn-cat', n.cat ? (cats[n.cat] || n.cat) : '片段'),
+        h('span.syn-cat', n.cat ? (cats[n.cat] || n.cat) : t('片段', 'Phrase')),
         h('span.syn-prev', { lang, dir: rtl ? 'rtl' : null }, preview(n))),
       group);
   };
 
+  const collapseLabel = t('全部收合', 'Collapse all');
+  const expandLabel = t('全部展開', 'Expand all');
   const root = h('div.syn', { 'data-lang': lang },
     h('div.syn-bar',
-      h('div.syn-legend', { 'aria-label': '顏色說明' }, LEGEND.map(([g, t]) => h('span', { 'data-rg': g }, t))),
-      h('button.linkbtn.press.syn-all', { type: 'button' }, '全部收合')),
-    h('ul.syn-tree', { role: 'tree', 'aria-label': '句法樹' }, tree.roots.map(r => build(r, 0))),
-    tree.unplaced?.length ? h('p.hint', '未對上句法樹的字：', h('span', { lang }, tree.unplaced.map(i => words[i]?.t || `#${i}`).join(' '))) : null);
+      h('div.syn-legend', { 'aria-label': t('顏色說明', 'Color legend') }, LEGEND.map(([g, zh, enL]) => h('span', { 'data-rg': g }, en ? enL : zh))),
+      h('button.linkbtn.press.syn-all', { type: 'button' }, collapseLabel)),
+    h('ul.syn-tree', { role: 'tree', 'aria-label': t('句法樹', 'Syntax tree') }, tree.roots.map(r => build(r, 0))),
+    tree.unplaced?.length ? h('p.hint', t('未對上句法樹的字：', 'Unplaced words: '), h('span', { lang }, tree.unplaced.map(i => words[i]?.t || `#${i}`).join(' '))) : null);
 
   const setOpen = (li, open) => {
     li.setAttribute('aria-expanded', String(open));
@@ -141,10 +147,10 @@ export function renderTree(tree, { lang = 'grc', words = [], focus = null, onWor
     }
     const all = e.target.closest('.syn-all');
     if (all) {
-      const collapse = all.textContent === '全部收合';
+      const collapse = all.textContent === collapseLabel;
       // keep the top level open so the outline stays readable
       root.querySelectorAll('.syn-node').forEach(li => setOpen(li, !collapse || li.parentElement.classList.contains('syn-tree')));
-      all.textContent = collapse ? '全部展開' : '全部收合';
+      all.textContent = collapse ? expandLabel : collapseLabel;
       return;
     }
     const wb = e.target.closest('.syn-word');
@@ -161,10 +167,10 @@ export function renderTree(tree, { lang = 'grc', words = [], focus = null, onWor
 /** Load + render, or a friendly message when there is no syntax data. */
 export async function syntaxView({ lang, book, ch, n, words, focus, onWord }) {
   const info = syntaxInfo(lang);
-  if (!info) return h('p.hint', '這個資料目錄沒有句法資料（MACULA）。');
+  if (!info) return h('p.hint', t('這個資料目錄沒有句法資料（MACULA）。', 'No syntax data (MACULA) in this dataset.'));
   let tree = null;
   try { tree = await verseTree(lang, book, ch, n); } catch {}
-  if (!tree || !tree.roots.length) return h('p.hint', '這一節沒有句法資料（或目前離線，這一章的句法還沒讀過）。');
+  if (!tree || !tree.roots.length) return h('p.hint', t('這一節沒有句法資料（或目前離線，這一章的句法還沒讀過）。', 'No syntax data for this verse (or offline and this chapter’s syntax has not been cached).'));
   const view = renderTree(tree, { lang, words, focus, onWord, labels: { roles: info.roles, cats: info.cats } });
   return view;
 }

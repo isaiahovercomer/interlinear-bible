@@ -11,9 +11,11 @@ import { h } from './util.js';
 import { plain as zhPlain } from './zh.js';
 import { sayWord, canSpeak, onVoices } from './speech.js';
 import { copyWithToast, shotAndShare, actButton, textOf, fileSafe } from './shot.js';
+import { isEn, t } from './i18n.js';
 
 const HALF_N = 20;
 const KNOWN = { lemma: '原形', translit: '音譯', gloss: '簡義', def: '字義', strong: 'Strong', m: '詞類', pos: '詞性', derivation: '字源', kjv: 'KJV 譯法', zh: '中文', from: '查詢編號' };
+const KNOWN_EN = { lemma: 'Lemma', translit: 'Transliteration', gloss: 'Gloss', def: 'Definition', strong: 'Strong’s', m: 'Part of Speech', pos: 'POS', derivation: 'Derivation', kjv: 'KJV Usage', zh: 'Chinese', from: 'Query Strong’s' };
 
 // STEPBible book abbreviations used in lexicon <ref='Mat.5.43'> tags → OSIS ids.
 const STEP = 'Gen Exo Lev Num Deu Jos Jdg Rut 1Sa 2Sa 1Ki 2Ki 1Ch 2Ch Ezr Neh Est Job Psa Pro Ecc Sng Isa Jer Lam Ezk Dan Hos Jol Amo Oba Jon Mic Nam Hab Zep Hag Zec Mal Mat Mrk Luk Jhn Act Rom 1Co 2Co Gal Eph Php Col 1Th 2Th 1Ti 2Ti Tit Phm Heb Jas 1Pe 2Pe 1Jn 2Jn 3Jn Jud Rev'.split(' ');
@@ -69,7 +71,8 @@ function speakerIcon() {
 
 /** 🔊 button; taps must not reach the sheet (no drag, no close). */
 function sayButton(letter, getWord) {
-  const btn = h('button.wc-say.press', { type: 'button', 'aria-label': '播放發音', title: '播放發音', 'data-letter': letter }, speakerIcon());
+  const lbl = t('播放發音', 'Play pronunciation');
+  const btn = h('button.wc-say.press', { type: 'button', 'aria-label': lbl, title: lbl, 'data-letter': letter }, speakerIcon());
   for (const t of ['pointerdown', 'touchstart']) btn.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
   btn.addEventListener('click', (e) => { e.stopPropagation(); sayWord(btn, getWord); });
   if (!canSpeak(letter)) { btn.hidden = true; onVoices(() => { btn.hidden = !canSpeak(letter); }); }
@@ -82,16 +85,18 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
   const s = normStrong(word ? mainStrong(word) : strong);
   const lang = s?.[0] === 'H' ? 'hbo' : 'grc';
   const letter = s?.[0] || 'G';
-  const parseEl = h('span', word ? (word.mz || word.parse || word.pz || (letter === 'G' ? parseMorph(word.m) : '')) : '');
-  if (word?.m && !(word.mz || word.parse || word.pz)) morphZh(word.m, letter).then(z => { if (z) parseEl.textContent = z; });
+  const en = isEn();
+  const parseEl = h('span', word ? (en ? (letter === 'G' ? parseMorph(word.m) : (word.parse || word.m || '')) : (word.mz || word.parse || word.pz || (letter === 'G' ? parseMorph(word.m) : ''))) : '');
+  if (!en && word?.m && !(word.mz || word.parse || word.pz)) morphZh(word.m, letter).then(z => { if (z) parseEl.textContent = z; });
 
   const lemmaEl = h('span.wc-lemma', { lang }, word ? mainLemma(word) : '');
   const trEl = h('span.wc-translit');
   const glossEl = h('p.wc-gloss', word?.g || '');
   const zhGlossEl = h('p.wc-gloss.wc-zh', { lang: 'zh-Hant', hidden: true });
   const zhDefEl = h('div.wc-zhdef.clamp', { lang: 'zh-Hant' });
-  const zhSec = h('div.wc-zhsec', { hidden: true }, h('h3', '中文字義', h('small.wc-src', 'CBOL')), zhDefEl);
-  const defEl = h('div.wc-def.clamp', '載入中…');
+  const zhSec = h('div.wc-zhsec', { hidden: true }, h('h3', t('中文字義', 'Chinese Definition'), h('small.wc-src', 'CBOL')), zhDefEl);
+  const loadingText = t('載入中…', 'Loading…');
+  const defEl = h('div.wc-def.clamp', loadingText);
   const defFull = h('div.wc-def');
   const countEl = h('small.wc-count');
   const listHalf = h('ol.wc-refs');
@@ -108,20 +113,20 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
   const [book, chs, vs] = String(refKey || '').split('.');
   const canSyntax = !!(word && verse?.w && store.manifest?.syntax?.[lang === 'hbo' ? 'hbo' : 'grc']);
   const dictPane = h('div.wc-pane', { role: 'tabpanel', id: 'wc-pane-dict', 'aria-labelledby': 'wc-tab-dict' },
-    h('div.wc-h-acts', h('h3', '字典條目'), h('span.wc-acts.wc-acts-full')), defFull, entryEl,
-    h('h3.wc-all-h', '全部出處'), listFull);
+    h('div.wc-h-acts', h('h3', t('字典條目', 'Lexicon Entry')), h('span.wc-acts.wc-acts-full')), defFull, entryEl,
+    h('h3.wc-all-h', t('全部出處', 'All Occurrences')), listFull);
   const synPane = h('div.wc-pane', { role: 'tabpanel', id: 'wc-pane-syn', 'aria-labelledby': 'wc-tab-syn', hidden: true });
   let synLoaded = false;
-  const tabs = canSyntax ? h('div.wc-tabs', { role: 'tablist', 'aria-label': '全屏內容' },
-    h('button#wc-tab-dict.press', { type: 'button', role: 'tab', 'aria-selected': 'true', 'aria-controls': 'wc-pane-dict' }, '字典'),
-    h('button#wc-tab-syn.press', { type: 'button', role: 'tab', 'aria-selected': 'false', 'aria-controls': 'wc-pane-syn' }, '句法')) : null;
+  const tabs = canSyntax ? h('div.wc-tabs', { role: 'tablist', 'aria-label': t('全屏內容', 'Full-screen panels') },
+    h('button#wc-tab-dict.press', { type: 'button', role: 'tab', 'aria-selected': 'true', 'aria-controls': 'wc-pane-dict' }, t('字典', 'Lexicon')),
+    h('button#wc-tab-syn.press', { type: 'button', role: 'tab', 'aria-selected': 'false', 'aria-controls': 'wc-pane-syn' }, t('句法', 'Syntax'))) : null;
   const selectTab = async (name) => {
     for (const b of tabs.children) b.setAttribute('aria-selected', String(b.id === `wc-tab-${name}`));
     dictPane.hidden = name !== 'dict';
     synPane.hidden = name !== 'syn';
     if (name === 'syn' && !synLoaded) {
       synLoaded = true;
-      synPane.replaceChildren(h('p.hint', '載入句法…'));
+      synPane.replaceChildren(h('p.hint', t('載入句法…', 'Loading syntax…')));
       synPane.replaceChildren(await syntaxView({ lang, book, ch: +chs, n: +vs, words: verse.w, focus: wordIndex, onWord: onSyntaxWord }));
       synPane.querySelector('.syn-leaf.on')?.scrollIntoView({ block: 'center' });
     }
@@ -138,19 +143,19 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
   // 複製 / 截圖: what is on the card right now (dictionary text fills in as it loads)
   const refR = parseKey(refKey);
   const refLbl = refR ? refShort(refR) : '';
-  const defText = () => textOf(defFull) || (zhPlain(defEl) === '載入中…' ? '' : textOf(defEl));
+  const defText = () => textOf(defFull) || (zhPlain(defEl) === loadingText ? '' : textOf(defEl));
   const zhDefText = () => (zhSec.hidden ? '' : textOf(zhDefEl));
   const parseText = () => [parseEl.textContent, word?.m ? `(${word.m})` : ''].filter(Boolean).join(' ');
   const cardText = () => {
-    const L = [[headword, s].filter(Boolean).join('　')];
+    const L = [[headword, s].filter(Boolean).join(en ? ' ' : '　')];
     const lem = lemmaEl.textContent, tr = trEl.textContent;
-    if (lem || tr) L.push(`原形：${lem}${tr ? `（${tr}）` : ''}`);
-    if (parseText()) L.push(`詞性：${parseText()}`);
-    if (!zhGlossEl.hidden && zhGlossEl.textContent) L.push(`中文：${zhGlossEl.textContent}`);
-    if (glossEl.textContent) L.push(`簡義：${glossEl.textContent}`);
-    if (zhDefText()) L.push(`中文字義：${zhDefText()}`);
-    if (defText()) L.push(`英文字義：${defText()}`);
-    if (refLbl) L.push(`出處：${refLbl}`);
+    if (lem || tr) L.push(en ? `Lemma: ${lem}${tr ? ` (${tr})` : ''}` : `原形：${lem}${tr ? `（${tr}）` : ''}`);
+    if (parseText()) L.push(en ? `Morphology: ${parseText()}` : `詞性：${parseText()}`);
+    if (!zhGlossEl.hidden && zhGlossEl.textContent) L.push(en ? `Chinese: ${zhGlossEl.textContent}` : `中文：${zhGlossEl.textContent}`);
+    if (glossEl.textContent) L.push(en ? `Gloss: ${glossEl.textContent}` : `簡義：${glossEl.textContent}`);
+    if (zhDefText()) L.push(en ? `Chinese Definition: ${zhDefText()}` : `中文字義：${zhDefText()}`);
+    if (defText()) L.push(en ? `Definition: ${defText()}` : `英文字義：${defText()}`);
+    if (refLbl) L.push(en ? `Reference: ${refLbl}` : `出處：${refLbl}`);
     return L.join('\n');
   };
   const cardBlocks = () => {
@@ -158,21 +163,22 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
     const lem = lemmaEl.textContent, tr = trEl.textContent;
     const b = [
       { text: headword, size: 32, font: lang, dir: rtl, lh: 1.35 },
-      { text: [s, tr].filter(Boolean).join('　'), size: 14, font: 'serif', weight: 600, color: 'accent' },
+      { text: [s, tr].filter(Boolean).join(en ? ' · ' : '　'), size: 14, font: 'serif', weight: 600, color: 'accent' },
     ];
     if (lem && lem !== headword) b.push({ text: lem, size: 19, font: lang, dir: rtl, color: 'fg2' });
     if (parseText()) b.push({ text: parseText(), size: 14, color: 'fg2' });
     if (!zhGlossEl.hidden && zhGlossEl.textContent) b.push({ text: zhGlossEl.textContent, size: 17, weight: 600, gap: 8 });
     if (glossEl.textContent) b.push({ text: glossEl.textContent, size: 15, font: 'serif' });
-    if (zhDefText()) b.push({ rule: true }, { text: '中文字義', size: 12, font: 'ui', weight: 600, color: 'muted' }, { text: zhDefText(), size: 15, maxLines: 30 });
-    if (defText()) b.push({ rule: true }, { text: '字義', size: 12, font: 'ui', weight: 600, color: 'muted' }, { text: defText(), size: 14, font: 'serif', maxLines: 36 });
+    if (zhDefText()) b.push({ rule: true }, { text: t('中文字義', 'Chinese Definition'), size: 12, font: 'ui', weight: 600, color: 'muted' }, { text: zhDefText(), size: 15, maxLines: 30 });
+    if (defText()) b.push({ rule: true }, { text: t('字義', 'Definition'), size: 12, font: 'ui', weight: 600, color: 'muted' }, { text: defText(), size: 14, font: 'serif', maxLines: 36 });
     return b;
   };
   const doCopy = () => copyWithToast(cardText());
-  const doShot = (btn) => shotAndShare(btn, cardBlocks(), { footer: [refLbl, s].filter(Boolean).join('　'), name: `${fileSafe(s || headword)}${refLbl ? '_' + fileSafe(refLbl) : ''}.png`, title: [headword, s].filter(Boolean).join(' ') });
+  const doShot = (btn) => shotAndShare(btn, cardBlocks(), { footer: [refLbl, s].filter(Boolean).join(en ? ' · ' : '　'), name: `${fileSafe(s || headword)}${refLbl ? '_' + fileSafe(refLbl) : ''}.png`, title: [headword, s].filter(Boolean).join(' ') });
   const acts = () => [actButton('copy', doCopy), actButton('shot', doShot)];
   dictPane.querySelector('.wc-acts-full').append(...acts());
 
+  const ed = edFor(lang);
   const root = h('div.wc', { 'data-strong': s || '' },
     h('section.wc-peek',
       h('div.wc-top',
@@ -185,9 +191,9 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
       zhGlossEl, glossEl),
     h('section.wc-half',
       zhSec,
-      h('h3', '字義', h('small.wc-src', edFor(lang).lexShort)), defEl,
-      h('p.wc-ed', [`經文 ${edFor(lang).short}`, `字典 ${edFor(lang).lex}`, edFor(lang).morph].join(' · ')),
-      h('h3', '其他出處 ', countEl), listHalf, moreEl),
+      h('h3', t('字義', 'Definition'), h('small.wc-src', ed.lexShort)), defEl,
+      h('p.wc-ed', [t(`經文 ${ed.short}`, `Text: ${ed.short}`), t(`字典 ${ed.lex}`, `Lexicon: ${ed.lex}`), ed.morph].join(' · ')),
+      h('h3', t('其他出處 ', 'Other Occurrences '), countEl), listHalf, moreEl),
     h('section.wc-full', tabs, dictPane, synPane),
   );
   tabs?.addEventListener('click', (e) => { const b = e.target.closest('[role=tab]'); if (b) selectTab(b.id.slice(7)); });
@@ -207,7 +213,7 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
 
   sheet.show(root, { at: 'peek', onClose, focus });
 
-  if (!s) { defEl.textContent = '這個字沒有 Strong 編號。'; return; }
+  if (!s) { defEl.textContent = t('這個字沒有 Strong 編號。', 'This word has no Strong’s number.'); return; }
 
   dictZhEntry(s).then((z) => {
     if (!z) return;
@@ -220,23 +226,26 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
   }).catch(() => {});
 
   entryP.then((e) => {
-    if (!e) { defEl.textContent = '字典中找不到這個編號。'; return; }
+    if (!e) { defEl.textContent = t('字典中找不到這個編號。', 'This Strong’s number was not found in the lexicon.'); return; }
     if (!lemmaEl.textContent) lemmaEl.textContent = e.lemma || '';
     trEl.textContent = e.translit || e.xlit || '';
-    const g1 = e.gloss_zh || e.zh || e.gloss || word?.g || '';
-    glossEl.textContent = word?.g && e.gloss && plain(word.g).toLowerCase() !== e.gloss.toLowerCase() ? `${e.gloss}（此處：${plain(word.g)}）` : g1;
+    const g1 = en ? (e.gloss || word?.g || e.gloss_zh || e.zh || '') : (e.gloss_zh || e.zh || e.gloss || word?.g || '');
+    glossEl.textContent = word?.g && e.gloss && plain(word.g).toLowerCase() !== e.gloss.toLowerCase()
+      ? (en ? `${e.gloss} (here: ${plain(word.g)})` : `${e.gloss}（此處：${plain(word.g)}）`)
+      : g1;
     const def = e.def || e.definition;
-    defEl.replaceChildren(def ? renderDef(def) : (g1 || '（無）'));
+    defEl.replaceChildren(def ? renderDef(def) : (g1 || t('（無）', '(None)')));
     defFull.replaceChildren(def ? renderDef(def) : '');
     requestAnimationFrame(() => defEl.classList.toggle('cut', defEl.scrollHeight > defEl.clientHeight + 2));
+    const kn = en ? KNOWN_EN : KNOWN;
     entryEl.replaceChildren(...Object.entries(e).filter(([k, v]) => v != null && v !== '' && typeof v !== 'object' && k !== 'def')
-      .flatMap(([k, v]) => [h('dt', KNOWN[k] || k), h('dd', { lang: k === 'lemma' ? lang : null }, String(v))]));
-    if (e.see?.length > 1) entryEl.append(h('dt', '其他字義'), h('dd', e.see.map(x => h('button.chip.press', { type: 'button', 'data-see': x }, x))));
+      .flatMap(([k, v]) => [h('dt', kn[k] || k), h('dd', { lang: k === 'lemma' ? lang : null }, String(v))]));
+    if (e.see?.length > 1) entryEl.append(h('dt', t('其他字義', 'Related Senses')), h('dd', e.see.map(x => h('button.chip.press', { type: 'button', 'data-see': x }, x))));
     const info = store.manifest?.dict?.[s[0]];
-    if (info?.name) entryEl.append(h('dt', '來源'), h('dd', info.name));
+    if (info?.name) entryEl.append(h('dt', t('來源', 'Source')), h('dd', info.name));
     return e;
   }).then((e) => occurrences(s, e?.see)).then((refs) => {
-    countEl.textContent = `共 ${refs.length} 處`;
+    countEl.textContent = en ? `${refs.length} total` : `共 ${refs.length} 處`;
     const mk = (k) => {
       const r = parseKey(k);
       if (!r) return null;
@@ -247,12 +256,12 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
     };
     listHalf.replaceChildren(...refs.slice(0, HALF_N).map(mk).filter(Boolean));
     if (refs.length > HALF_N) {
-      moreEl.replaceChildren(h('button.linkbtn.press', { type: 'button' }, `顯示全部 ${refs.length} 處`));
+      moreEl.replaceChildren(h('button.linkbtn.press', { type: 'button' }, en ? `Show all ${refs.length} occurrences` : `顯示全部 ${refs.length} 處`));
       listFull.replaceChildren(...refs.slice(HALF_N).map(mk).filter(Boolean));
     } else {
-      root.querySelector('.wc-all-h').textContent = refs.length ? '全部出處（已全部列在上方）' : '全部出處';
+      root.querySelector('.wc-all-h').textContent = refs.length ? t('全部出處（已全部列在上方）', 'All Occurrences (all listed above)') : t('全部出處', 'All Occurrences');
     }
-    if (!refs.length) listHalf.replaceChildren(h('li.none', '索引中沒有其他出處。'));
+    if (!refs.length) listHalf.replaceChildren(h('li.none', t('索引中沒有其他出處。', 'No other occurrences in index.')));
   });
 }
 

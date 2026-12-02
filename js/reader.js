@@ -5,10 +5,10 @@ import { store, chapter, originalFor, versionById, baseStrong, verseText, wordSt
 import { BOOK, BOOKS } from './books.js';
 import { settings, enabledVersions, onChange } from './settings.js';
 import { h, $, toast, copyText } from './util.js';
-import { refLabel, refRangeLabel } from './ref.js';
+import { refLabel, refRangeLabel, bookName } from './ref.js';
 import { openWordCard } from './wordcard.js';
 import { sheet } from './sheet.js';
-import { addBookmark, chapterMarks, COLORS } from './notes.js';
+import { addBookmark, chapterMarks, colorLabel } from './notes.js';
 import { openEditor } from './editor.js';
 import { syntaxView, syntaxVerses } from './syntax.js';
 import { icon } from './icons.js';
@@ -16,7 +16,8 @@ import { shotAndShare, fileSafe } from './shot.js';
 import { lineMarks } from './highlight.js';
 import { out as zhOut } from './zh.js';
 import { haltPronunciation } from './speech.js';
-import { bindVerseSpeech, verseSayButton, stopVerseSpeech, VERSE_SPEECH_NOTE } from './verse-speech.js';
+import { bindVerseSpeech, verseSayButton, stopVerseSpeech, verseSpeechNote } from './verse-speech.js';
+import { isEn, t } from './i18n.js';
 
 bindVerseSpeech({ halt: haltPronunciation });
 
@@ -80,7 +81,15 @@ function chapterChanged() {
 }
 
 function setTitle(ref) {
-  titleBtn.textContent = ref ? `${BOOK[ref.book].zh} ${ref.ch}` : '';
+  titleBtn.textContent = ref ? `${bookName(ref.book)} ${ref.ch}` : '';
+}
+
+export function refreshLang() {
+  if (cur) {
+    setTitle(cur);
+    updateSelbar();
+    rerender();
+  }
 }
 
 function settle() {
@@ -128,7 +137,7 @@ addEventListener('resize', () => setScrollLeft(W()));
 // vertical scroll inside a page → hide / show tab bar
 pager.addEventListener('scroll', (e) => {
   const p = e.target;
-  if (p === pager || !p.classList?.contains('page') || p !== pages[1]) return;
+  if (p === pager || !p.classList?.contains('page') || p !== pages[1] || p._jumping) return;
   const st = p.scrollTop, d = st - (p._lastTop || 0);
   p._lastTop = st;
   if (st < 24) hooks.showBars();
@@ -150,12 +159,12 @@ async function renderInto(page, ref) {
   page._synReady = null;
   models.delete(page);
   if (!ref) {
-    page.replaceChildren(h('div.boundary', '已到盡頭'));
+    page.replaceChildren(h('div.boundary', t('已到盡頭', 'End of Testament')));
     return;
   }
   const b = BOOK[ref.book];
   page.dataset.key = `${ref.book}.${ref.ch}`;
-  page.replaceChildren(h('div.chapter.loading', h('h2.chead', `${b.zh} ${ref.ch}`), h('div.skel'), h('div.skel'), h('div.skel.short')));
+  page.replaceChildren(h('div.chapter.loading', h('h2.chead', `${bookName(ref.book)} ${ref.ch}`), h('div.skel'), h('div.skel'), h('div.skel.short')));
   const orig = originalFor(b.testament);
   const trs = translationsToShow();
   let oc = null, tcs = [], failed = false;
@@ -188,7 +197,7 @@ function syntaxIcons(page) {
     for (const n of ns) {
       const line = page.querySelector(`.verse[data-v="${n}"] .orig`);
       if (!line || line.querySelector('.syn-ic')) continue;
-      line.append(' ', h('button.syn-ic.press', { type: 'button', title: '句法圖', 'aria-label': `第 ${n} 節句法圖` }, icon('syntax')));
+      line.append(' ', h('button.syn-ic.press', { type: 'button', title: t('句法圖', 'Syntax Tree'), 'aria-label': t(`第 ${n} 節句法圖`, `Syntax tree for verse ${n}`) }, icon('syntax')));
     }
   });
 }
@@ -207,19 +216,24 @@ async function applyMarks(page) {
     if (!m) { delete sec.dataset.mark; delete sec.dataset.color; vn.setAttribute('aria-label', vnLabel(n)); continue; }
     sec.dataset.mark = [m.bookmark && 'bm', m.note && 'note'].filter(Boolean).join(' ');
     if (m.color) sec.dataset.color = m.color; else delete sec.dataset.color;
-    vn.setAttribute('aria-label', `${vnLabel(n)}，${[m.bookmark && '有書籤', m.note && '有筆記'].filter(Boolean).join('、')}${m.color ? `（${COLORS[m.color]}）` : ''}`);
+    const marksText = isEn()
+      ? [m.bookmark && 'bookmarked', m.note && 'has note'].filter(Boolean).join(', ')
+      : [m.bookmark && '有書籤', m.note && '有筆記'].filter(Boolean).join('、');
+    vn.setAttribute('aria-label', isEn()
+      ? `${vnLabel(n)}, ${marksText}${m.color ? ` (${colorLabel(m.color)})` : ''}`
+      : `${vnLabel(n)}，${marksText}${m.color ? `（${colorLabel(m.color)}）` : ''}`);
   }
 }
-const vnLabel = (n) => +n === 0 ? '標題（點選選取）' : `第 ${n} 節（點選選取）`;
+const vnLabel = (n) => (+n === 0 ? t('標題（點選選取）', 'Title (tap to select)') : t(`第 ${n} 節（點選選取）`, `Verse ${n} (tap to select)`));
 addEventListener('notes:changed', () => pages.forEach(applyMarks));
 
 function buildChapter(ref, orig, oc, trs, tcs, failed) {
-  const b = BOOK[ref.book];
   const root = h('div.chapter', { 'data-key': `${ref.book}.${ref.ch}` });
-  root.append(h('h2.chead', `${b.zh} ${ref.ch}`));
+  root.append(h('h2.chead', `${bookName(ref.book)} ${ref.ch}`));
   if (orig && oc?.verses?.length) {
-    root.append(h('p.ed-line', { lang: 'zh-Hant' }, h('span.ed-dot', { 'aria-hidden': 'true' }), chapterCaption(orig.lang)));
-    root.append(h('p.vs-note', { lang: 'zh-Hant' }, VERSE_SPEECH_NOTE));
+    const capLang = isEn() ? 'en' : 'zh-Hant';
+    root.append(h('p.ed-line', { lang: capLang }, h('span.ed-dot', { 'aria-hidden': 'true' }), chapterCaption(orig.lang)));
+    root.append(h('p.vs-note', { lang: capLang }, verseSpeechNote()));
   }
   const nums = new Set();
   const ov = new Map(oc?.verses?.map(v => [v.n, v]) || []);
@@ -227,12 +241,12 @@ function buildChapter(ref, orig, oc, trs, tcs, failed) {
   ov.forEach((_, n) => nums.add(n));
   tv.forEach(m => m.forEach((_, n) => nums.add(n)));
   if (!nums.size) {
-    root.append(h('p.empty', failed ? '離線中，這一章還沒有下載過。' : '本章尚無資料。'));
+    root.append(h('p.empty', failed ? t('離線中，這一章還沒有下載過。', 'Offline: this chapter has not been cached yet.') : t('本章尚無資料。', 'No data available for this chapter.')));
     return root;
   }
   for (const n of [...nums].sort((a, b) => a - b)) {
     const sec = h('section.verse', { 'data-v': n });
-    sec.append(h('button.vn', { type: 'button', 'aria-label': vnLabel(n) }, n === 0 ? '題' : n));
+    sec.append(h('button.vn', { type: 'button', 'aria-label': vnLabel(n) }, n === 0 ? t('題', 'T') : n));
     const body = h('div.vb');
     const o = ov.get(n);
     if (o?.w) {
@@ -319,11 +333,11 @@ function trLine(verse, ver) {
 
 // Recovery Version marks words supplied by the translator with […] (also inside a token: 世[人]).
 // Shown muted, brackets dropped (DATA_FORMAT §3.1).
-function appendText(el, t) {
-  if (!t.includes('[')) { el.append(t); return; }
-  for (const part of t.split(/(\[[^\]]*\])/)) {
+function appendText(el, text) {
+  if (!text.includes('[')) { el.append(text); return; }
+  for (const part of text.split(/(\[[^\]]*\])/)) {
     if (!part) continue;
-    if (part[0] === '[' && part.endsWith(']')) el.append(h('span.sup', { title: '譯者補字' }, part.slice(1, -1)));
+    if (part[0] === '[' && part.endsWith(']')) el.append(h('span.sup', { title: t('譯者補字', 'Words supplied by translator') }, part.slice(1, -1)));
     else el.append(part);
   }
 }
@@ -361,20 +375,27 @@ export async function scrollToVerse(page, n, flash, offset = 0) {
   // content-visibility:auto sizes are estimates until a verse has rendered once. Render the
   // whole chapter for one layout so `contain-intrinsic-size: auto` remembers real sizes,
   // then jump; afterwards keep correcting until the position is stable for a few frames.
-  if (document.fonts?.status !== 'loaded') await document.fonts.ready;
-  const chap = page.querySelector('.chapter');
-  chap?.classList.add('cv-measure');
-  void page.scrollHeight;
-  page.scrollTop = want();
-  await frame();
-  chap?.classList.remove('cv-measure');
-  for (let i = 0, stable = 0; i < 20 && stable < 3; i++) {
+  page._jumping = true;
+  try {
+    if (document.fonts?.status !== 'loaded') await document.fonts.ready;
+    const chap = page.querySelector('.chapter');
+    chap?.classList.add('cv-measure');
+    void page.scrollHeight;
+    page.scrollTop = want();
+    page._lastTop = page.scrollTop;
     await frame();
-    const w = want();
-    if (Math.abs(page.scrollTop - w) < 1) stable++;
-    else { stable = 0; page.scrollTop = w; }
+    chap?.classList.remove('cv-measure');
+    for (let i = 0, stable = 0; i < 20 && stable < 3; i++) {
+      await frame();
+      const w = want();
+      if (Math.abs(page.scrollTop - w) < 1) stable++;
+      else { stable = 0; page.scrollTop = w; page._lastTop = page.scrollTop; }
+    }
+  } finally {
+    page._lastTop = page.scrollTop;
+    page._jumping = false;
+    hooks.showBars();
   }
-  page._lastTop = page.scrollTop;
   if (flash) {
     el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
     setTimeout(() => el.classList.remove('flash'), 1800);
@@ -519,7 +540,7 @@ function showCard(word, key, strong, surface, verse, wordIndex) {
   openWordCard({
     word, strong, surface, refKey: key, verse, wordIndex,
     onSyntaxWord: (i, rg) => highlightWords(n, [i], rg),
-    onClose: () => clearHighlights(pages[1]),
+    onClose: () => { clearHighlights(pages[1]); hooks.showBars(); },
     onNavigate: (r) => { sheet.close(); hooks.navigate?.(r); },
     focus: kbdOpen,
   });
@@ -552,10 +573,10 @@ async function openSyntax(n) {
   const ov = m?.oc?.verses?.find(v => v.n === n);
   const lang = m?.orig?.lang === 'hbo' ? 'hbo' : 'grc';
   const key = `${cur.book}.${cur.ch}.${n}`;
-  const wrap = h('div.synwrap', h('h2.syn-title', `句法 · ${refRangeLabel([key])}`), h('p.hint', '載入句法…'));
+  const wrap = h('div.synwrap', h('h2.syn-title', `${t('句法', 'Syntax')} · ${refRangeLabel([key])}`), h('p.hint', t('載入句法…', 'Loading syntax…')));
   sheet.show(wrap, { at: 'half', onClose: () => clearHighlights(pages[1]), focus: true });
   const view = ov?.w ? await syntaxView({ lang, book: cur.book, ch: cur.ch, n, words: ov.w, onWord: (i, rg) => highlightWords(n, [i], rg) })
-    : h('p.hint', '這一節沒有原文資料。');
+    : h('p.hint', t('這一節沒有原文資料。', 'No original text data for this verse.'));
   wrap.replaceChildren(wrap.firstChild, view);
 }
 
@@ -574,7 +595,7 @@ function updateSelbar() {
   const on = selected.size > 0;
   selbar.classList.toggle('show', on);
   selbar.setAttribute('aria-hidden', String(!on));
-  selbar.querySelector('.selcount').textContent = on ? `${selected.size} 節` : '';
+  selbar.querySelector('.selcount').textContent = on ? (isEn() ? `${selected.size}v` : `${selected.size} 節`) : '';
   const syn = selbar.querySelector('[data-act="syntax"]');
   if (syn) syn.hidden = !(on && syntaxInfo(cur && BOOK[cur.book].testament === 'OT' ? 'hbo' : 'grc'));
   if (on) hooks.showBars();
@@ -589,7 +610,7 @@ function rangeLabel() {
     parts.push(i === j ? `${ns[i]}` : `${ns[i]}-${ns[j]}`);
     i = j;
   }
-  return `${BOOK[cur.book].zh} ${cur.ch}:${parts.join(',')}`;
+  return `${bookName(cur.book)} ${cur.ch}:${parts.join(',')}`;
 }
 function selectionText() {
   const m = models.get(pages[1]);
@@ -630,12 +651,12 @@ selbar.addEventListener('click', async (e) => {
   const act = e.target.closest('button')?.dataset.act;
   if (!act || !selected.size) return;
   if (act === 'clear') return clearSelection();
-  if (act === 'copy') { await copyText(selectionText()); toast('已複製'); clearSelection(); }
+  if (act === 'copy') { await copyText(selectionText()); toast(t('已複製', 'Copied')); clearSelection(); }
   if (act === 'share') {
     const text = zhOut(selectionText());
     if (navigator.share) {
-      try { await navigator.share({ title: zhOut(rangeLabel()), text }); clearSelection(); } catch (err) { if (err?.name !== 'AbortError') { await copyText(text); toast('無法分享，已改為複製'); } }
-    } else { await copyText(text); toast('此瀏覽器不支援分享，已複製'); clearSelection(); }
+      try { await navigator.share({ title: zhOut(rangeLabel()), text }); clearSelection(); } catch (err) { if (err?.name !== 'AbortError') { await copyText(text); toast(t('無法分享，已改為複製', 'Unable to share; copied instead')); } }
+    } else { await copyText(text); toast(t('此瀏覽器不支援分享，已複製', 'Share not supported; copied instead')); clearSelection(); }
   }
   if (act === 'image') {
     const btn = e.target.closest('button');
@@ -645,14 +666,14 @@ selbar.addEventListener('click', async (e) => {
   }
   if (act === 'bookmark') {
     const { existed } = await addBookmark(selectionKeys());
-    toast(existed ? `已經在書籤裏：${rangeLabel()}` : `已加入書籤：${rangeLabel()}`);
+    toast(existed ? t(`已經在書籤裏：${rangeLabel()}`, `Already bookmarked: ${rangeLabel()}`) : t(`已加入書籤：${rangeLabel()}`, `Bookmarked: ${rangeLabel()}`));
     clearSelection();
   }
   if (act === 'note') {
     const keys = selectionKeys();
     clearSelection();
     const saved = await openEditor({ refs: keys, kind: 'note' });
-    if (saved && saved !== 'deleted') toast('筆記已儲存');
+    if (saved && saved !== 'deleted') toast(t('筆記已儲存', 'Note saved'));
   }
   if (act === 'syntax') {
     const n = Math.min(...selected);

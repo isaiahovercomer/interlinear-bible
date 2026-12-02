@@ -2,7 +2,7 @@
 <html lang="zh-Hant" data-theme="warm">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-XfNbIyL+MLBUehurPcquxwYes7UVa8hXVmp7s2VNgFs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-zfOTSKFN/t4OHV8dHEOdIL5bWnhVHCsNVlUTPiW24Tg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>原文對照聖經</title>
 <meta name="description" content="可離線使用的希臘文／希伯來文原文對照聖經">
@@ -22,19 +22,30 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://interlinear-bible-bcq.pages.dev/icons/og-image.png">
-<link rel="preload" href="fonts/ILGreek-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="icons/in-christ.svg" as="image" type="image/svg+xml" crossorigin fetchpriority="high">
 <link rel="stylesheet" href="css/app.css">
-<script src="config.js"></script>
+<script src="config.js" defer></script>
 <script>
-  // Apply saved theme / type size before first paint (no flash).
+  // Apply saved theme / type size / UI language before first paint (no flash).
   try {
-    const s = JSON.parse(localStorage.getItem('il.settings') || '{}');
     const r = document.documentElement;
+    const s = JSON.parse(localStorage.getItem('il.settings') || '{}');
     if (s.theme) r.dataset.theme = s.theme;
     if (s.fontSize) r.style.setProperty('--fs', s.fontSize + 'px');
     if (s.lineHeight) r.style.setProperty('--lh', s.lineHeight);
+    const saved = String(localStorage.getItem('lang') || '').trim().toLowerCase();
+    let uiLang = null;
+    if (saved === 'zh' || /^zh[-_]/.test(saved)) uiLang = 'zh';
+    else if (saved === 'en' || /^en[-_]/.test(saved)) uiLang = 'en';
+    else {
+      const list = Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : (navigator.language ? [navigator.language] : []);
+      uiLang = /^zh(?:$|[-_])/i.test(String(list[0] || '').trim()) ? 'zh' : 'en';
+    }
+    r.dataset.lang = uiLang;
+    r.lang = uiLang === 'en' ? 'en' : 'zh-Hant';
   } catch {}
 </script>
+<link rel="modulepreload" href="js/i18n.js">
 <link rel="modulepreload" href="js/main.js">
 <link rel="modulepreload" href="js/data.js">
 <link rel="modulepreload" href="js/books.js">
@@ -73,34 +84,36 @@
   <!-- 讀經 -->
   <main id="view-read" class="view active" data-view="read">
     <header class="topbar">
-      <button id="title" class="title press" title="選擇書卷" aria-haspopup="dialog">　</button>
+      <button id="title" class="title press" title="選擇書卷" data-i18n-title="read.title.tip" aria-haspopup="dialog">　</button>
+      <button type="button" class="lang-btn topbar-lang press" data-lang-toggle data-zh-skip aria-label="切換介面語言為英文"><span class="lang-opt" data-opt="zh">中</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt" data-opt="en">EN</span></button>
     </header>
     <div id="pager" class="pager" aria-live="polite">
       <article class="page"></article>
       <article class="page"></article>
       <article class="page"></article>
     </div>
-    <div id="selbar" class="selbar" role="toolbar" aria-label="經文工具列" aria-hidden="true">
+    <div id="selbar" class="selbar" role="toolbar" aria-label="經文工具列" data-i18n-aria="selbar.aria" aria-hidden="true">
       <span class="selcount"></span>
-      <button data-act="copy" class="press">複製</button>
-      <button data-act="share" class="press">分享</button>
-      <button data-act="image" class="press">截圖</button>
-      <button data-act="bookmark" class="press">書籤</button>
-      <button data-act="note" class="press">筆記</button>
-      <button data-act="syntax" class="press" hidden>句法</button>
-      <button data-act="clear" class="press selx" aria-label="取消選取"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button data-act="copy" class="press" data-i18n="sel.copy">複製</button>
+      <button data-act="share" class="press" data-i18n="sel.share">分享</button>
+      <button data-act="image" class="press" data-i18n="sel.image">截圖</button>
+      <button data-act="bookmark" class="press" data-i18n="sel.bookmark">書籤</button>
+      <button data-act="note" class="press" data-i18n="sel.note">筆記</button>
+      <button data-act="syntax" class="press" data-i18n="sel.syntax" hidden>句法</button>
+      <button data-act="clear" class="press selx" aria-label="取消選取" data-i18n-aria="sel.clear.aria"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
   </main>
 
   <!-- 首頁 -->
   <section id="view-home" class="view home" data-view="home" hidden>
     <header class="home-head">
-      <span id="home-logo" class="home-logo" role="img" aria-label="IN CHRIST 標誌（ΕΝ ΧΡΙΣΤΩ）"></span>
+      <span id="home-logo" class="home-logo" role="img" aria-label="IN CHRIST 標誌（ΕΝ ΧΡΙΣΤΩ）" data-i18n-aria="home.logo.aria"></span>
       <div>
-        <h1>原文對照聖經</h1>
-        <p>希臘文・希伯來文原文與譯本對照</p>
-        <p class="home-ed">NA28 新約 · 列寧格勒抄本舊約</p>
+        <h1 data-i18n="home.title">原文對照聖經</h1>
+        <p data-i18n="home.sub">希臘文・希伯來文原文與譯本對照</p>
+        <p class="home-ed" data-i18n="home.ed">NA28 新約 · 列寧格勒抄本舊約</p>
       </div>
+      <button type="button" class="lang-btn home-lang press" data-lang-toggle data-zh-skip aria-label="切換介面語言為英文"><span class="lang-opt" data-opt="zh">中</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt" data-opt="en">EN</span></button>
     </header>
     <button id="home-continue" class="hcard hero press" type="button">
       <span class="hc-label">開始閱讀</span>
@@ -111,11 +124,11 @@
     <form id="home-search" class="home-search" role="search">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
       <input id="home-q" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
-             placeholder="搜尋：約3:16、G25、愛" aria-label="搜尋經文">
+             placeholder="搜尋：約3:16、G25、愛" data-i18n-ph="home.search.ph" aria-label="搜尋經文" data-i18n-aria="home.search.aria">
     </form>
     <div class="home-quick">
-      <button type="button" class="hcard press" data-go="notes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.5-6 4.5z"/></svg><span>書籤與筆記</span></button>
-      <button type="button" class="hcard press" data-go="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>設定</span></button>
+      <button type="button" class="hcard press" data-go="notes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.5-6 4.5z"/></svg><span data-i18n="home.quick.notes">書籤與筆記</span></button>
+      <button type="button" class="hcard press" data-go="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span data-i18n="home.quick.settings">設定</span></button>
     </div>
     <div id="home-mrv" class="hcard votd mrv" hidden></div>
     <button id="home-votd" class="hcard votd press" type="button" hidden></button>
@@ -126,8 +139,8 @@
   <section id="picker" class="picker" aria-hidden="true" inert>
     <header class="picker-head">
       <input id="jump" type="search" inputmode="search" enterkeyhint="go" autocomplete="off" spellcheck="false"
-             placeholder="跳到：約三16、jn3:16、太5">
-      <button id="picker-close" class="press linkbtn">關閉</button>
+             placeholder="跳到：約三16、jn3:16、太5" data-i18n-ph="picker.jump.ph">
+      <button id="picker-close" class="press linkbtn" data-i18n="picker.close">關閉</button>
     </header>
     <div id="jump-hint" class="jump-hint" aria-live="polite"></div>
     <div class="picker-body" id="picker-body"></div>
@@ -135,52 +148,52 @@
 
   <!-- 搜尋 -->
   <section id="view-search" class="view" data-view="search" hidden>
-    <header class="viewhead"><h1>搜尋</h1></header>
+    <header class="viewhead"><h1 data-i18n="search.title">搜尋</h1><button type="button" class="lang-btn press" data-lang-toggle data-zh-skip aria-label="切換介面語言為英文"><span class="lang-opt" data-opt="zh">中</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt" data-opt="en">EN</span></button></header>
     <form id="search-form" class="searchbar" role="search">
       <input id="search-q" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
-             placeholder="經文出處、G/H 編號或關鍵字" aria-label="搜尋">
-      <div id="search-mode" class="seg2" role="radiogroup" aria-label="比對方式">
-        <button type="button" role="radio" data-mode="exact" class="press">精確</button>
-        <button type="button" role="radio" data-mode="fuzzy" class="press">模糊</button>
+             placeholder="經文出處、G/H 編號或關鍵字" data-i18n-ph="search.q.ph" aria-label="搜尋" data-i18n-aria="search.q.aria">
+      <div id="search-mode" class="seg2" role="radiogroup" aria-label="比對方式" data-i18n-aria="search.mode.aria">
+        <button type="button" role="radio" data-mode="exact" class="press" data-i18n="search.mode.exact">精確</button>
+        <button type="button" role="radio" data-mode="fuzzy" class="press" data-i18n="search.mode.fuzzy">模糊</button>
       </div>
     </form>
-    <p class="hint">經文出處（例：約3:16）直接跳過去；G/H 編號（例：G25）列出出處；其他字詞搜尋原文、中文與英文。模糊比對忽略希臘文重音與大小寫、希伯來文母音與重音符號、中文標點。</p>
+    <p class="hint" data-i18n="search.hint">經文出處（例：約3:16）直接跳過去；G/H 編號（例：G25）列出出處；其他字詞搜尋原文、中文與英文。模糊比對忽略希臘文重音與大小寫、希伯來文母音與重音符號、中文標點。</p>
     <div id="search-results" class="results"></div>
   </section>
 
   <!-- 書籤筆記 -->
   <section id="view-notes" class="view" data-view="notes" hidden>
-    <header class="viewhead"><h1>書籤與筆記</h1></header>
+    <header class="viewhead"><h1 data-i18n="notes.title">書籤與筆記</h1><button type="button" class="lang-btn press" data-lang-toggle data-zh-skip aria-label="切換介面語言為英文"><span class="lang-opt" data-opt="zh">中</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt" data-opt="en">EN</span></button></header>
     <div id="notes-list" class="results"></div>
-    <p class="hint">書籤與筆記只存在這台裝置（IndexedDB）。換手機或清除瀏覽器資料前，請先「匯出 JSON」備份。往左滑可以刪除。</p>
+    <p class="hint" data-i18n="notes.hint">書籤與筆記只存在這台裝置（IndexedDB）。換手機或清除瀏覽器資料前，請先「匯出 JSON」備份。往左滑可以刪除。</p>
   </section>
 
   <!-- 原文入門 (js/primer.js) -->
   <section id="view-primer" class="view" data-view="primer" hidden>
-    <header class="viewhead"><h1>原文入門</h1></header>
-    <p class="hint pr-sub">零基礎也能看懂、唸出原文聖經的字。</p>
+    <header class="viewhead"><h1 data-i18n="primer.title">原文入門</h1><button type="button" class="lang-btn press" data-lang-toggle data-zh-skip aria-label="切換介面語言為英文"><span class="lang-opt" data-opt="zh">中</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt" data-opt="en">EN</span></button></header>
+    <p class="hint pr-sub" data-i18n="primer.sub">零基礎也能看懂、唸出原文聖經的字。</p>
     <div id="primer-body" class="primer"></div>
   </section>
 
   <!-- 設定 -->
   <section id="view-settings" class="view" data-view="settings" hidden>
-    <header class="viewhead"><h1>設定</h1></header>
+    <header class="viewhead"><h1 data-i18n="settings.title">設定</h1><button type="button" class="lang-btn press" data-lang-toggle data-zh-skip aria-label="切換介面語言為英文"><span class="lang-opt" data-opt="zh">中</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-opt" data-opt="en">EN</span></button></header>
     <div id="settings-body" class="settings"></div>
   </section>
 
   <!-- icons: the js/icons.js set (24×24, stroke currentColor 1.75, round) -->
-  <nav id="tabbar" class="tabbar" aria-label="主要分頁">
-    <button data-tab="home" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h4.75v-5.5h3.5V20h4.75V9.5"/></svg><span>首頁</span></button>
-    <button data-tab="read" class="press active" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5C6.5 4 9.5 4 12 5.5v14C9.5 18 6.5 18 4 19.5zM20 5.5C17.5 4 14.5 4 12 5.5v14c2.5-1.5 5.5-1.5 8 0z"/></svg><span>讀經</span></button>
-    <button data-tab="search" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>搜尋</span></button>
-    <button data-tab="notes" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.5-6 4.5z"/></svg><span>書籤筆記</span></button>
-    <button data-tab="primer" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h15v15h-15z"/><path d="M11 10.2c-.6-1.3-1.6-1.9-2.6-1.9-1.5 0-2.4 1.3-2.4 2.9s.9 2.9 2.4 2.9c1.1 0 2-.8 2.6-2.4.4-1.2.8-2.4 1.1-3.4M11 11.7c.3 1.6.9 2.6 1.6 2.6"/><path d="M14 9h3.5v6M14 15h5"/></svg><span>原文入門</span></button>
-    <button data-tab="settings" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>設定</span></button>
+  <nav id="tabbar" class="tabbar" aria-label="主要分頁" data-i18n-aria="tabbar.aria">
+    <button data-tab="home" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h4.75v-5.5h3.5V20h4.75V9.5"/></svg><span data-i18n="tab.home">首頁</span></button>
+    <button data-tab="read" class="press active" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5C6.5 4 9.5 4 12 5.5v14C9.5 18 6.5 18 4 19.5zM20 5.5C17.5 4 14.5 4 12 5.5v14c2.5-1.5 5.5-1.5 8 0z"/></svg><span data-i18n="tab.read">讀經</span></button>
+    <button data-tab="search" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span data-i18n="tab.search">搜尋</span></button>
+    <button data-tab="notes" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4.5-6 4.5z"/></svg><span data-i18n="tab.notes">書籤筆記</span></button>
+    <button data-tab="primer" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h15v15h-15z"/><path d="M11 10.2c-.6-1.3-1.6-1.9-2.6-1.9-1.5 0-2.4 1.3-2.4 2.9s.9 2.9 2.4 2.9c1.1 0 2-.8 2.6-2.4.4-1.2.8-2.4 1.1-3.4M11 11.7c.3 1.6.9 2.6 1.6 2.6"/><path d="M14 9h3.5v6M14 15h5"/></svg><span data-i18n="tab.primer">原文入門</span></button>
+    <button data-tab="settings" class="press"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span data-i18n="tab.settings">設定</span></button>
   </nav>
 
   <!-- 字卡 bottom sheet -->
   <div id="sheet-backdrop" class="sheet-backdrop" aria-hidden="true"></div>
-  <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-label="字卡" aria-hidden="true" data-snap="closed">
+  <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-label="字卡" data-i18n-aria="sheet.aria" aria-hidden="true" data-snap="closed">
     <div class="sheet-grip" aria-hidden="true"><span></span></div>
     <div class="sheet-body" id="sheet-body" tabindex="-1"></div>
   </section>
