@@ -3,7 +3,7 @@
 // - Read navigator.languages (fallback to navigator.language).
 // - If the first entry is zh-* (zh-TW, zh-HK, zh-CN, zh, zh-Hant, zh-Hans), use Traditional Chinese ('zh').
 // - Otherwise (en-US, ja-JP, ko, fr, etc.), use English ('en').
-// - Explicit user choice via the 中／EN toggle is stored in localStorage['lang'] and overrides detection.
+// - Explicit user choice via the 中 / EN toggle is stored in localStorage['lang'] and overrides detection.
 
 const LANG_KEY = 'lang';
 const subs = new Set();

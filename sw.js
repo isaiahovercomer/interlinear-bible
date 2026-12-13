@@ -2,7 +2,7 @@
 // (chapters, dictionary, … the user has opened stay readable offline) + cache-first for the
 // search index (sidx/…?v=<hash>: immutable per build; only files a search fetched are kept).
 // Bump VERSION whenever any shell file changes; old shell caches are deleted on activate.
-const VERSION = '0.6.4';
+const VERSION = '0.6.5';
 const SHELL_CACHE = `il-shell-${VERSION}`;
 const DATA_VERSION = 'b00bc9436771f499'; // Replaced by build-site with a digest of the deployed data.
 const DATA_CACHE = `il-data-${VERSION}-${DATA_VERSION}`;
