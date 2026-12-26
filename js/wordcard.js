@@ -12,8 +12,11 @@ import { plain as zhPlain } from './zh.js';
 import { sayWord, canSpeak, onVoices } from './speech.js';
 import { copyWithToast, shotAndShare, actButton, textOf, fileSafe } from './shot.js';
 import { isEn, t } from './i18n.js';
+import { analyzeEtymology, parseCbolStrongRefs } from './etymology.js';
+import { fetchMinistryRefs, ministryFallbackLinks } from './ministry-links.js';
 
 const HALF_N = 20;
+const SHOT_WAIT_MS = 2500;
 const KNOWN = { lemma: '原形', translit: '音譯', gloss: '簡義', def: '字義', strong: 'Strong', m: '詞類', pos: '詞性', derivation: '字源', kjv: 'KJV 譯法', zh: '中文', from: '查詢編號' };
 const KNOWN_EN = { lemma: 'Lemma', translit: 'Transliteration', gloss: 'Gloss', def: 'Definition', strong: 'Strong’s', m: 'Part of Speech', pos: 'POS', derivation: 'Derivation', kjv: 'KJV Usage', zh: 'Chinese', from: 'Query Strong’s' };
 
@@ -55,6 +58,44 @@ export function renderDef(html) {
 }
 const plain = (html) => String(html || '').replace(/<[^>]*>/g, '').replace(/__/g, '').trim();
 
+/** CBOL plain text → safe DOM with clickable button.wc-sref[data-see] for Strong's references (no innerHTML). */
+export function renderZhDef(text, defaultLetter = 'G') {
+  const src = String(text || '');
+  const frag = document.createDocumentFragment();
+  const refs = parseCbolStrongRefs(src, defaultLetter);
+  if (!refs.length) {
+    frag.append(src);
+    return frag;
+  }
+  let cursor = 0;
+  for (const r of refs) {
+    if (r.index > cursor) frag.append(src.slice(cursor, r.index));
+    frag.append(h('button.wc-sref.press', { type: 'button', 'data-see': r.strong, title: r.strong }, r.raw));
+    cursor = r.index + r.length;
+  }
+  if (cursor < src.length) frag.append(src.slice(cursor));
+  return frag;
+}
+
+/** External dictionary URLs for a normalized Strong's number (e.g. G2889, H7225G). */
+export function extLexUrls(s) {
+  if (!s) return null;
+  const letter = s[0] === 'H' ? 'H' : 'G';
+  const num = parseInt(s.slice(1), 10);
+  if (!num) return null;
+  return {
+    cbol: `https://bible.fhl.net/new/s.php?N=${letter === 'H' ? 1 : 0}&k=${num}`,
+    biblehub: `https://biblehub.com/${letter === 'H' ? 'hebrew' : 'greek'}/${num}.htm`,
+    blb: `https://www.blueletterbible.org/lexicon/${s.toLowerCase()}/kjv/${letter === 'H' ? 'wlc' : 'tr'}/0-1/`,
+    step: `https://www.stepbible.org/?q=strong=${s}`,
+  };
+}
+
+function extLink(href, label, cls = '') {
+  const attrs = { href, target: '_blank', rel: 'noopener noreferrer' };
+  return h(cls ? `a.${cls}` : 'a', attrs, label);
+}
+
 // 🔊 speaker icon in the app's line-icon style (stroke = currentColor)
 function speakerIcon() {
   const NS = 'http://www.w3.org/2000/svg';
@@ -73,19 +114,101 @@ function speakerIcon() {
 function sayButton(letter, getWord) {
   const lbl = t('播放發音', 'Play pronunciation');
   const btn = h('button.wc-say.press', { type: 'button', 'aria-label': lbl, title: lbl, 'data-letter': letter }, speakerIcon());
-  for (const t of ['pointerdown', 'touchstart']) btn.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+  for (const ev of ['pointerdown', 'touchstart']) btn.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
   btn.addEventListener('click', (e) => { e.stopPropagation(); sayWord(btn, getWord); });
   if (!canSpeak(letter)) { btn.hidden = true; onVoices(() => { btn.hidden = !canSpeak(letter); }); }
   return btn;
 }
 
-function clean(t) { return String(t || '').replace(/[.,;:·’'"“”«»()\[\]—!?¶׃׀]/g, '').replace(/־$/, ''); }
+function clean(str) { return String(str || '').replace(/[.,;:·’'"“”«»()\[\]—!?¶׃׀]/g, '').replace(/־$/, ''); }
 
-export function openWordCard({ word, strong, surface, refKey, onClose, onNavigate, focus, verse, wordIndex, onSyntaxWord }) {
+/** Render etymology analysis result into safe DOM nodes (no innerHTML). */
+function renderEtymologyDom(etym, lang, en) {
+  const nodes = [];
+  if (etym.morphemes?.length) {
+    nodes.push(h('p.wc-etym-sub', en ? 'Morphological Breakdown' : '構詞拆解'));
+    const ul = h('ul.wc-etym-parts', etym.morphemes.map((m) => {
+      const roleLbl = m.role === 'prefix'
+        ? (en ? (m.kindEn || 'Prefix') : (m.kindZh || '字首'))
+        : (m.role === 'root' ? (en ? 'Root' : '字根') : (en ? 'Morpheme' : '詞素'));
+      const gloss = en ? (m.en || m.zh) : (m.zh || m.en);
+      return h('li.wc-etym-part',
+        h('span.wc-etym-role', roleLbl),
+        m.display || m.form ? h('span.wc-etym-form', { lang }, m.display || m.form) : null,
+        m.translit ? h('span.wc-etym-tr', m.translit) : null,
+        gloss ? h('span.wc-etym-gloss', gloss) : null,
+        m.strong ? h('button.chip.press', { type: 'button', 'data-see': m.strong }, m.strong) : null,
+      );
+    }));
+    nodes.push(ul);
+  }
+  if (etym.flatChain?.length) {
+    nodes.push(h('p.wc-etym-sub', en ? 'Derivation Chain' : '字源脈絡'));
+    const ul = h('ul.wc-etym-chain', etym.flatChain.map((n) => {
+      const gloss = en ? (n.glossEn || n.glossZh) : (n.glossZh || n.glossEn);
+      return h(`li.wc-etym-node.depth-${n.depth}`,
+        h('span.wc-etym-arrow', { 'aria-hidden': 'true' }, n.depth === 1 ? '←' : '↳'),
+        h('button.chip.press', { type: 'button', 'data-see': n.strong }, n.strong),
+        n.lemma ? h('span.wc-etym-form', { lang }, n.lemma) : null,
+        n.translit ? h('span.wc-etym-tr', n.translit) : null,
+        gloss ? h('span.wc-etym-gloss', gloss) : null,
+      );
+    }));
+    nodes.push(ul);
+  }
+  if (etym.isPrimaryRoot) {
+    nodes.push(h('p.wc-etym-primary',
+      h('span.wc-etym-badge', en ? 'Primary Root' : '基本字根'),
+      etym.lemma ? h('span.wc-etym-form', { lang }, etym.lemma) : null,
+      etym.pos ? h('span.wc-etym-gloss', etym.pos) : null,
+    ));
+  }
+  return nodes;
+}
+
+/** Plain text summary of etymology for copy / screenshot. */
+function formatEtymologyLines(etym, en) {
+  if (!etym) return [];
+  const lines = [];
+  if (etym.morphemes?.length) {
+    lines.push(en ? 'Morphological Breakdown:' : '構詞拆解：');
+    for (const m of etym.morphemes) {
+      const roleLbl = m.role === 'prefix'
+        ? (en ? (m.kindEn || 'Prefix') : (m.kindZh || '字首'))
+        : (m.role === 'root' ? (en ? 'Root' : '字根') : (en ? 'Morpheme' : '詞素'));
+      const gloss = en ? (m.en || m.zh) : (m.zh || m.en);
+      const pieces = [
+        `[${roleLbl}]`,
+        m.display || m.form,
+        m.translit ? `(${m.translit})` : '',
+        gloss,
+        m.strong || '',
+      ].filter(Boolean);
+      lines.push('  ' + pieces.join(' '));
+    }
+  }
+  if (etym.flatChain?.length) {
+    lines.push(en ? 'Derivation Chain:' : '字源脈絡：');
+    for (const n of etym.flatChain) {
+      const indent = n.depth > 1 ? '    ↳ ' : '  ← ';
+      const gloss = en ? (n.glossEn || n.glossZh) : (n.glossZh || n.glossEn);
+      const pieces = [n.strong, n.lemma, n.translit ? `(${n.translit})` : '', gloss].filter(Boolean);
+      lines.push(indent + pieces.join(' '));
+    }
+  }
+  if (etym.isPrimaryRoot) {
+    const pieces = [en ? 'Primary Root' : '基本字根', etym.lemma, etym.pos].filter(Boolean);
+    lines.push(pieces.join(' · '));
+  }
+  return lines;
+}
+
+export function openWordCard({ word, strong, surface, surfaceZh = '', refKey, onClose, onNavigate, focus, verse, wordIndex, onSyntaxWord }) {
   const s = normStrong(word ? mainStrong(word) : strong);
   const lang = s?.[0] === 'H' ? 'hbo' : 'grc';
   const letter = s?.[0] || 'G';
   const en = isEn();
+  const urls = extLexUrls(s);
   const parseEl = h('span', word ? (en ? (letter === 'G' ? parseMorph(word.m) : (word.parse || word.m || '')) : (word.mz || word.parse || word.pz || (letter === 'G' ? parseMorph(word.m) : ''))) : '');
   if (!en && word?.m && !(word.mz || word.parse || word.pz)) morphZh(word.m, letter).then(z => { if (z) parseEl.textContent = z; });
 
@@ -93,16 +216,54 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
   const trEl = h('span.wc-translit');
   const glossEl = h('p.wc-gloss', word?.g || '');
   const zhGlossEl = h('p.wc-gloss.wc-zh', { lang: 'zh-Hant', hidden: true });
+
+  // 1) 字首・字根・字源 (.wc-etym)
+  const etymBody = h('div.wc-etym-body');
+  const etymSec = h('div.wc-etym', { hidden: true },
+    h('h3', t('字首・字根・字源', 'Prefix · Root · Etymology')),
+    etymBody,
+  );
+
+  // 2) 中文字義 CBOL (clickable FHL link + safe clickable Strong's refs)
   const zhDefEl = h('div.wc-zhdef.clamp', { lang: 'zh-Hant' });
-  const zhSec = h('div.wc-zhsec', { hidden: true }, h('h3', t('中文字義', 'Chinese Definition'), h('small.wc-src', 'CBOL')), zhDefEl);
+  const cbolSrc = urls ? h('small.wc-src', extLink(urls.cbol, 'CBOL ↗')) : h('small.wc-src', 'CBOL');
+  const zhSec = h('div.wc-zhsec', { hidden: true }, h('h3', t('中文字義', 'Chinese Definition'), cbolSrc), zhDefEl);
+
+  // 3) 英文字義 STEPBible (clickable STEPBible link)
   const loadingText = t('載入中…', 'Loading…');
   const defEl = h('div.wc-def.clamp', loadingText);
   const defFull = h('div.wc-def');
+  const ed = edFor(lang);
+  const stepSrc = urls
+    ? h('small.wc-src', extLink(urls.step, `${ed.lexShort} · STEPBible ↗`))
+    : h('small.wc-src', ed.lexShort);
+
+  // 4) 外部字典連結列 (.wc-extlinks)
+  const extLinksEl = urls ? h('div.wc-extlinks', { role: 'navigation', 'aria-label': t('外部字典連結', 'External Lexicon Links') },
+    extLink(urls.cbol, t('信望愛 CBOL ↗', 'FHL CBOL ↗')),
+    extLink(urls.biblehub, 'BibleHub ↗'),
+    extLink(urls.blb, 'Blue Letter Bible ↗'),
+    extLink(urls.step, 'STEPBible ↗'),
+  ) : null;
+
+  // 5) 恢復本註解與生命讀經 (.wc-ministry)
+  const [book, chs, vs] = String(refKey || '').split('.');
+  const chNum = parseInt(chs, 10);
+  const vNum = parseInt(vs, 10);
+  const hasVerseRef = Boolean(book && BOOK[book] && Number.isFinite(chNum) && chNum > 0 && Number.isFinite(vNum) && vNum > 0);
+  const ministryBody = h('div.wc-ministry-body', h('p.wc-ministry-loading', loadingText));
+  const ministrySec = hasVerseRef ? h('div.wc-ministry',
+    h('h3', t('恢復本註解與生命讀經', 'Recovery Version Notes & Life-study')),
+    ministryBody,
+  ) : null;
+
+  // 6) 其他出處
   const countEl = h('small.wc-count');
   const listHalf = h('ol.wc-refs');
   const listFull = h('ol.wc-refs', { start: HALF_N + 1 });
   const entryEl = h('dl.wc-entry');
   const moreEl = h('p.wc-more');
+
   // multi-morpheme words (Hebrew prefixes / suffixes, Greek crasis): one chip per morpheme
   const parts = word ? wordStrongs(word) : [];
   const lemmas = String(word?.l || '').split('+');
@@ -110,7 +271,6 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
     h('span', { lang }, lemmas[i] || ''), ' ', x))) : null;
 
   // full section: 字典 | 句法 tabs (句法 needs the verse's words)
-  const [book, chs, vs] = String(refKey || '').split('.');
   const canSyntax = !!(word && verse?.w && store.manifest?.syntax?.[lang === 'hbo' ? 'hbo' : 'grc']);
   const dictPane = h('div.wc-pane', { role: 'tabpanel', id: 'wc-pane-dict', 'aria-labelledby': 'wc-tab-dict' },
     h('div.wc-h-acts', h('h3', t('字典條目', 'Lexicon Entry')), h('span.wc-acts.wc-acts-full')), defFull, entryEl,
@@ -127,7 +287,7 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
     if (name === 'syn' && !synLoaded) {
       synLoaded = true;
       synPane.replaceChildren(h('p.hint', t('載入句法…', 'Loading syntax…')));
-      synPane.replaceChildren(await syntaxView({ lang, book, ch: +chs, n: +vs, words: verse.w, focus: wordIndex, onWord: onSyntaxWord }));
+      synPane.replaceChildren(await syntaxView({ lang, book, ch: chNum, n: vNum, words: verse.w, focus: wordIndex, onWord: onSyntaxWord }));
       synPane.querySelector('.syn-leaf.on')?.scrollIntoView({ block: 'center' });
     }
     if (sheet.snap !== 'full') sheet.snapTo('full');
@@ -135,17 +295,25 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
 
   const headword = word ? clean(word.t) : (surface || '');
   const entryP = s ? dictEntry(s) : Promise.resolve(null);
+  const zhP = s ? dictZhEntry(s).catch(() => null) : Promise.resolve(null);
+
+  let entryData = null;
+  let etymData = null;
+  let ministryData = null;
+  let refsData = [];
+
   const say = sayButton(letter, async () => {
     const e = await entryP.catch(() => null);
     return { letter, surface: headword, lemma: e?.lemma || lemmaEl.textContent, translit: e?.translit || e?.xlit || '' };
   });
 
-  // 複製 / 截圖: what is on the card right now (dictionary text fills in as it loads)
+  // 複製 / 截圖: full card content (including etymology, full zh/en defs, ministry excerpts, lexicon entry, occurrences)
   const refR = parseKey(refKey);
   const refLbl = refR ? refShort(refR) : '';
   const defText = () => textOf(defFull) || (zhPlain(defEl) === loadingText ? '' : textOf(defEl));
   const zhDefText = () => (zhSec.hidden ? '' : textOf(zhDefEl));
   const parseText = () => [parseEl.textContent, word?.m ? `(${word.m})` : ''].filter(Boolean).join(' ');
+
   const cardText = () => {
     const L = [[headword, s].filter(Boolean).join(en ? ' ' : '　')];
     const lem = lemmaEl.textContent, tr = trEl.textContent;
@@ -153,11 +321,20 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
     if (parseText()) L.push(en ? `Morphology: ${parseText()}` : `詞性：${parseText()}`);
     if (!zhGlossEl.hidden && zhGlossEl.textContent) L.push(en ? `Chinese: ${zhGlossEl.textContent}` : `中文：${zhGlossEl.textContent}`);
     if (glossEl.textContent) L.push(en ? `Gloss: ${glossEl.textContent}` : `簡義：${glossEl.textContent}`);
+    const etymLines = formatEtymologyLines(etymData, en);
+    if (etymLines.length) L.push(`${t('字首・字根・字源', 'Prefix · Root · Etymology')}：\n${etymLines.join('\n')}`);
     if (zhDefText()) L.push(en ? `Chinese Definition: ${zhDefText()}` : `中文字義：${zhDefText()}`);
     if (defText()) L.push(en ? `Definition: ${defText()}` : `英文字義：${defText()}`);
+    if (ministryData && (ministryData.notes?.length || ministryData.lifeStudy?.length)) {
+      const mLines = [];
+      for (const n of ministryData.notes || []) mLines.push(`${n.label}：${n.excerpt}`);
+      for (const ls of ministryData.lifeStudy || []) mLines.push(`${ls.label}：${ls.excerpt}`);
+      if (mLines.length) L.push(`${t('恢復本註解與生命讀經', 'Recovery Version Notes & Life-study')}：\n${mLines.join('\n')}`);
+    }
     if (refLbl) L.push(en ? `Reference: ${refLbl}` : `出處：${refLbl}`);
     return L.join('\n');
   };
+
   const cardBlocks = () => {
     const rtl = lang === 'hbo' ? 'rtl' : null;
     const lem = lemmaEl.textContent, tr = trEl.textContent;
@@ -169,16 +346,113 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
     if (parseText()) b.push({ text: parseText(), size: 14, color: 'fg2' });
     if (!zhGlossEl.hidden && zhGlossEl.textContent) b.push({ text: zhGlossEl.textContent, size: 17, weight: 600, gap: 8 });
     if (glossEl.textContent) b.push({ text: glossEl.textContent, size: 15, font: 'serif' });
-    if (zhDefText()) b.push({ rule: true }, { text: t('中文字義', 'Chinese Definition'), size: 12, font: 'ui', weight: 600, color: 'muted' }, { text: zhDefText(), size: 15, maxLines: 30 });
-    if (defText()) b.push({ rule: true }, { text: t('字義', 'Definition'), size: 12, font: 'ui', weight: 600, color: 'muted' }, { text: defText(), size: 14, font: 'serif', maxLines: 36 });
+
+    // 2) 字首・字根・字源
+    const etymLines = formatEtymologyLines(etymData, en);
+    if (etymLines.length) {
+      b.push(
+        { rule: true },
+        { text: t('字首・字根・字源', 'Prefix · Root · Etymology'), size: 12, font: 'ui', weight: 600, color: 'muted' },
+        { text: etymLines.join('\n'), size: 14, font: 'serif' },
+      );
+    }
+
+    // 3) 中文字義 (CBOL) — full, no truncation
+    if (zhDefText()) {
+      b.push(
+        { rule: true },
+        { text: t('中文字義 (CBOL)', 'Chinese Definition (CBOL)'), size: 12, font: 'ui', weight: 600, color: 'muted' },
+        { text: zhDefText(), size: 15 },
+      );
+    }
+
+    // 4) 英文字義 (STEPBible) — full, no truncation
+    if (defText()) {
+      b.push(
+        { rule: true },
+        { text: t('英文字義 (STEPBible)', 'English Definition (STEPBible)'), size: 12, font: 'ui', weight: 600, color: 'muted' },
+        { text: defText(), size: 14, font: 'serif' },
+      );
+    }
+
+    // 5) 恢復本註解與生命讀經摘錄
+    if (ministryData && (ministryData.notes?.length || ministryData.lifeStudy?.length)) {
+      b.push(
+        { rule: true },
+        { text: t('恢復本註解與生命讀經', 'Recovery Version Notes & Life-study'), size: 12, font: 'ui', weight: 600, color: 'muted' },
+      );
+      for (const n of ministryData.notes || []) {
+        b.push({ text: n.label, size: 13, font: 'ui', weight: 600, color: 'accent', gap: 6 });
+        b.push({ text: n.excerpt, size: 14, gap: 2 });
+      }
+      for (const ls of ministryData.lifeStudy || []) {
+        b.push({ text: ls.label, size: 13, font: 'ui', weight: 600, color: 'accent', gap: 6 });
+        b.push({ text: ls.excerpt, size: 14, gap: 2 });
+      }
+    }
+
+    // 6) 字典條目詳情
+    if (entryData) {
+      const kn = en ? KNOWN_EN : KNOWN;
+      const rows = Object.entries(entryData)
+        .filter(([k, v]) => v != null && v !== '' && typeof v !== 'object' && k !== 'def')
+        .map(([k, v]) => `${kn[k] || k}${en ? ': ' : '：'}${v}`);
+      if (entryData.see?.length > 1) rows.push(`${t('其他字義', 'Related Senses')}${en ? ': ' : '：'}${entryData.see.join(', ')}`);
+      const info = store.manifest?.dict?.[s?.[0]];
+      if (info?.name) rows.push(`${t('來源', 'Source')}${en ? ': ' : '：'}${info.name}`);
+      if (rows.length) {
+        b.push(
+          { rule: true },
+          { text: t('字典條目', 'Lexicon Entry'), size: 12, font: 'ui', weight: 600, color: 'muted' },
+          { text: rows.join('\n'), size: 13, font: 'serif', color: 'fg2' },
+        );
+      }
+    }
+
+    // 7) 其他出處（總處數與前 20 筆摘要）
+    if (refsData.length) {
+      const top20 = refsData.slice(0, HALF_N).map(k => {
+        const r = parseKey(k);
+        return r ? refShort(r) : k;
+      });
+      const summary = top20.join(en ? ', ' : '、') + (refsData.length > HALF_N ? '…' : '');
+      b.push(
+        { rule: true },
+        { text: en ? `Other Occurrences (${refsData.length} total)` : `其他出處（共 ${refsData.length} 處）`, size: 12, font: 'ui', weight: 600, color: 'muted' },
+        { text: summary, size: 13, font: 'ui', color: 'fg2' },
+      );
+    }
+
     return b;
   };
+
+  let etymP = Promise.resolve(null);
+  let ministryP = Promise.resolve(null);
+  let refsP = Promise.resolve([]);
+  let shooting = false;
+
   const doCopy = () => copyWithToast(cardText());
-  const doShot = (btn) => shotAndShare(btn, cardBlocks(), { footer: [refLbl, s].filter(Boolean).join(en ? ' · ' : '　'), name: `${fileSafe(s || headword)}${refLbl ? '_' + fileSafe(refLbl) : ''}.png`, title: [headword, s].filter(Boolean).join(' ') });
+  const doShot = async (btn) => {
+    if (shooting || btn?.dataset.busy) return;
+    shooting = true;
+    try {
+      await Promise.race([
+        Promise.allSettled([entryP, zhP, etymP, ministryP, refsP]),
+        new Promise((r) => setTimeout(r, SHOT_WAIT_MS)),
+      ]);
+      return await shotAndShare(btn, cardBlocks(), {
+        footer: [refLbl, s].filter(Boolean).join(en ? ' · ' : '　'),
+        name: `${fileSafe(s || headword)}${refLbl ? '_' + fileSafe(refLbl) : ''}.png`,
+        title: [headword, s].filter(Boolean).join(' '),
+        maxLines: Infinity,
+      });
+    } finally {
+      shooting = false;
+    }
+  };
   const acts = () => [actButton('copy', doCopy), actButton('shot', doShot)];
   dictPane.querySelector('.wc-acts-full').append(...acts());
 
-  const ed = edFor(lang);
   const root = h('div.wc', { 'data-strong': s || '' },
     h('section.wc-peek',
       h('div.wc-top',
@@ -190,9 +464,12 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
       word?.m ? h('p.wc-parse', parseEl, h('code', word.m)) : null,
       zhGlossEl, glossEl),
     h('section.wc-half',
+      etymSec,
       zhSec,
-      h('h3', t('字義', 'Definition'), h('small.wc-src', ed.lexShort)), defEl,
+      h('h3', t('英文字義', 'English Definition'), stepSrc), defEl,
       h('p.wc-ed', [t(`經文 ${ed.short}`, `Text: ${ed.short}`), t(`字典 ${ed.lex}`, `Lexicon: ${ed.lex}`), ed.morph].join(' · ')),
+      extLinksEl,
+      ministrySec,
       h('h3', t('其他出處 ', 'Other Occurrences '), countEl), listHalf, moreEl),
     h('section.wc-full', tabs, dictPane, synPane),
   );
@@ -213,20 +490,92 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
 
   sheet.show(root, { at: 'peek', onClose, focus });
 
+  // Load Recovery Version footnotes & Life-study excerpts (even if no Strong's, as long as verse ref exists)
+  if (hasVerseRef && ministrySec) {
+    ministryP = zhP.then((z) => fetchMinistryRefs({
+      book,
+      ch: chNum,
+      v: vNum,
+      strong: s || '',
+      word: surfaceZh || '',
+      gloss: z?.gloss || '',
+    })).then((res) => {
+      ministryData = res;
+      const hasItems = (res.notes?.length || 0) + (res.lifeStudy?.length || 0) > 0;
+      if (hasItems) {
+        const list = h('div.wc-ministry-list');
+        for (const n of res.notes || []) {
+          list.append(h('div.wc-ministry-item',
+            h('div.wc-ministry-head',
+              h('span.wc-ministry-lbl', n.label),
+              n.url ? extLink(n.url, t('閱讀註解 ↗', 'Read Note ↗'), 'wc-ministry-go') : null,
+            ),
+            h('p.wc-ministry-quote', n.excerpt),
+          ));
+        }
+        for (const ls of res.lifeStudy || []) {
+          list.append(h('div.wc-ministry-item',
+            h('div.wc-ministry-head',
+              h('span.wc-ministry-lbl', ls.label),
+              ls.url ? extLink(ls.url, t('閱讀生命讀經 ↗', 'Read Life-study ↗'), 'wc-ministry-go') : null,
+            ),
+            h('p.wc-ministry-quote', ls.excerpt),
+          ));
+        }
+        ministryBody.replaceChildren(list);
+      } else {
+        const fb = res.fallback || ministryFallbackLinks(book, chNum);
+        ministryBody.replaceChildren(h('div.wc-ministry-fallback',
+          fb.recoveryUrl ? extLink(fb.recoveryUrl, t('網上聖經恢復本（註解）↗', 'Online Recovery Version (Notes) ↗')) : null,
+          fb.lifeStudyUrl ? extLink(fb.lifeStudyUrl, t('臺灣福音書房生命讀經 ↗', 'Taiwan Gospel Book Room Life-study ↗')) : null,
+        ));
+      }
+      return res;
+    }).catch(() => {
+      const fb = ministryFallbackLinks(book, chNum);
+      ministryBody.replaceChildren(h('div.wc-ministry-fallback',
+        fb.recoveryUrl ? extLink(fb.recoveryUrl, t('網上聖經恢復本（註解）↗', 'Online Recovery Version (Notes) ↗')) : null,
+        fb.lifeStudyUrl ? extLink(fb.lifeStudyUrl, t('臺灣福音書房生命讀經 ↗', 'Taiwan Gospel Book Room Life-study ↗')) : null,
+      ));
+      return null;
+    });
+  }
+
   if (!s) { defEl.textContent = t('這個字沒有 Strong 編號。', 'This word has no Strong’s number.'); return; }
 
-  dictZhEntry(s).then((z) => {
+  zhP.then((z) => {
     if (!z) return;
     zhGlossEl.hidden = false;
     zhGlossEl.textContent = [z.m, z.gloss].filter(Boolean).join('　');
     zhSec.hidden = false;
-    zhDefEl.textContent = z.def || z.gloss || '';
+    zhDefEl.replaceChildren(renderZhDef(z.def || z.gloss || '', letter));
     requestAnimationFrame(() => zhDefEl.classList.toggle('cut', zhDefEl.scrollHeight > zhDefEl.clientHeight + 2));
     if (!lemmaEl.textContent && z.lemma) lemmaEl.textContent = z.lemma;
   }).catch(() => {});
 
-  entryP.then((e) => {
-    if (!e) { defEl.textContent = t('字典中找不到這個編號。', 'This Strong’s number was not found in the lexicon.'); return; }
+  // Run prefix / root / etymology analysis once zhEntry & enEntry resolve
+  etymP = Promise.all([zhP, entryP.catch(() => null)]).then(([z, e]) => analyzeEtymology({
+    strong: s,
+    lemma: (word ? mainLemma(word) : '') || z?.lemma || e?.lemma || '',
+    zhEntry: z,
+    enEntry: e,
+    parts,
+    lemmas,
+    fetchZh: dictZhEntry,
+    fetchEn: dictEntry,
+  })).then((res) => {
+    etymData = res;
+    const nodes = renderEtymologyDom(res, lang, en);
+    if (nodes.length) {
+      etymBody.replaceChildren(...nodes);
+      etymSec.hidden = false;
+    }
+    return res;
+  }).catch(() => null);
+
+  refsP = entryP.then((e) => {
+    if (!e) { defEl.textContent = t('字典中找不到這個編號。', 'This Strong’s number was not found in the lexicon.'); return null; }
+    entryData = e;
     if (!lemmaEl.textContent) lemmaEl.textContent = e.lemma || '';
     trEl.textContent = e.translit || e.xlit || '';
     const g1 = en ? (e.gloss || word?.g || e.gloss_zh || e.zh || '') : (e.gloss_zh || e.zh || e.gloss || word?.g || '');
@@ -245,7 +594,8 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
     if (info?.name) entryEl.append(h('dt', t('來源', 'Source')), h('dd', info.name));
     return e;
   }).then((e) => occurrences(s, e?.see)).then((refs) => {
-    countEl.textContent = en ? `${refs.length} total` : `共 ${refs.length} 處`;
+    refsData = refs || [];
+    countEl.textContent = en ? `${refsData.length} total` : `共 ${refsData.length} 處`;
     const mk = (k) => {
       const r = parseKey(k);
       if (!r) return null;
@@ -254,14 +604,16 @@ export function openWordCard({ word, strong, surface, refKey, onClose, onNavigat
       io.observe(li);
       return li;
     };
-    listHalf.replaceChildren(...refs.slice(0, HALF_N).map(mk).filter(Boolean));
-    if (refs.length > HALF_N) {
-      moreEl.replaceChildren(h('button.linkbtn.press', { type: 'button' }, en ? `Show all ${refs.length} occurrences` : `顯示全部 ${refs.length} 處`));
-      listFull.replaceChildren(...refs.slice(HALF_N).map(mk).filter(Boolean));
+    listHalf.replaceChildren(...refsData.slice(0, HALF_N).map(mk).filter(Boolean));
+    for (const li of [...listHalf.children].slice(0, 6)) fillSnippet(li);
+    if (refsData.length > HALF_N) {
+      moreEl.replaceChildren(h('button.linkbtn.press', { type: 'button' }, en ? `Show all ${refsData.length} occurrences` : `顯示全部 ${refsData.length} 處`));
+      listFull.replaceChildren(...refsData.slice(HALF_N).map(mk).filter(Boolean));
     } else {
-      root.querySelector('.wc-all-h').textContent = refs.length ? t('全部出處（已全部列在上方）', 'All Occurrences (all listed above)') : t('全部出處', 'All Occurrences');
+      root.querySelector('.wc-all-h').textContent = refsData.length ? t('全部出處（已全部列在上方）', 'All Occurrences (all listed above)') : t('全部出處', 'All Occurrences');
     }
-    if (!refs.length) listHalf.replaceChildren(h('li.none', t('索引中沒有其他出處。', 'No other occurrences in index.')));
+    if (!refsData.length) listHalf.replaceChildren(h('li.none', t('索引中沒有其他出處。', 'No other occurrences in index.')));
+    return refsData;
   });
 }
 
@@ -283,7 +635,7 @@ async function fillSnippet(li) {
   try {
     const c = await chapter(ver.id, r.book, r.ch);
     const v = c?.verses?.find(x => x.n === r.v);
-    const t = verseText(v);
-    snip.textContent = t ? (t.length > 42 ? t.slice(0, 42) + '…' : t) : '';
+    const txt = verseText(v);
+    snip.textContent = txt ? (txt.length > 42 ? txt.slice(0, 42) + '…' : txt) : '';
   } catch { snip.textContent = ''; }
 }

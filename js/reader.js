@@ -503,15 +503,25 @@ pager.addEventListener('click', (e) => {
     w.classList.add('hl');
     // reverse: highlight translation tokens aligned to this word
     const ws = new Set(wordStrongs(word).map(baseStrong).filter(x => !/^H9\d{3}/.test(x)));
+    let surfaceZh = '';
     d.tr.forEach(([v, tv]) => {
       if (!tv?.tok) return;
       const line = verseEl.querySelector(`.tr[data-ver="${CSS.escape(v.id)}"]`);
+      const isRcv = v.id === 'rcv' || v.id === 'rcuv';
+      const isZh = /^zh/i.test(v.lang || '');
+      const matched = [];
       tv.tok.forEach((tok, ti) => {
         const hit = tok.a != null ? [].concat(tok.a).includes(i) : (tok.s || []).some(x => ws.has(baseStrong(x)));
-        if (hit) line?.querySelector(`.tk[data-i="${ti}"]`)?.classList.add('hl');
+        if (hit) {
+          line?.querySelector(`.tk[data-i="${ti}"]`)?.classList.add('hl');
+          if (tok.t) matched.push(tok.t.replace(/\[|\]/g, ''));
+        }
       });
+      if (matched.length && (isRcv || (!surfaceZh && isZh))) {
+        surfaceZh = matched.join('');
+      }
     });
-    showCard(word, `${cur.book}.${cur.ch}.${n}`, null, null, d.ov, i);
+    showCard(word, `${cur.book}.${cur.ch}.${n}`, null, null, d.ov, i, surfaceZh);
     return;
   }
 
@@ -519,7 +529,8 @@ pager.addEventListener('click', (e) => {
   if (tk) {
     const d = verseData(page, n);
     const ver = tk.closest('.tr').dataset.ver;
-    const tv = d?.tr.find(([v]) => v.id === ver)?.[1];
+    const pair = d?.tr.find(([v]) => v.id === ver);
+    const tv = pair?.[1];
     const tok = tv?.tok?.[+tk.dataset.i];
     if (!tok) return;
     clearHighlights(page);
@@ -527,7 +538,8 @@ pager.addEventListener('click', (e) => {
     const idxs = tokWords(tok, d.ov);
     idxs.forEach(i => verseEl.querySelector(`.orig .w[data-i="${i}"]`)?.classList.add('hl'));
     const word = idxs.length ? d.ov.w[idxs[0]] : null;
-    showCard(word, `${cur.book}.${cur.ch}.${n}`, word ? null : (tok.s || [])[0], tok.t, d.ov, idxs[0]);
+    const surfaceZh = /^zh/i.test(pair?.[0]?.lang || '') ? (tok.t || '').replace(/\[|\]/g, '') : '';
+    showCard(word, `${cur.book}.${cur.ch}.${n}`, word ? null : (tok.s || [])[0], tok.t, d.ov, idxs[0], surfaceZh);
     return;
   }
 
@@ -535,10 +547,10 @@ pager.addEventListener('click', (e) => {
   hooks.showBars();
 });
 
-function showCard(word, key, strong, surface, verse, wordIndex) {
+function showCard(word, key, strong, surface, verse, wordIndex, surfaceZh = '') {
   const n = +key.split('.')[2];
   openWordCard({
-    word, strong, surface, refKey: key, verse, wordIndex,
+    word, strong, surface, surfaceZh, refKey: key, verse, wordIndex,
     onSyntaxWord: (i, rg) => highlightWords(n, [i], rg),
     onClose: () => { clearHighlights(pages[1]); hooks.showBars(); },
     onNavigate: (r) => { sheet.close(); hooks.navigate?.(r); },

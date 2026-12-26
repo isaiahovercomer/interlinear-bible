@@ -9,7 +9,7 @@ import { t } from './i18n.js';
 const APP_ZH = '原文對照聖經';
 const APP_EN = 'Interlinear Bible';
 const appTitle = () => t(APP_ZH, APP_EN);
-const W = 360, PAD = 22, SCALE = 3, MAX_LINES = 90;
+const W = 360, PAD = 22, SCALE = 3, MAX_LINES = 400, MAX_CANVAS_H = 16000;
 const CJK = '\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F';
 const TOKEN = new RegExp(`\\n|[${CJK}]|\\s+|[^\\s${CJK}]+`, 'g');
 
@@ -132,7 +132,7 @@ function logo() {
  * block: { text, size=15, font='zh'|'grc'|'hbo'|'serif'|'ui', weight, color='fg'|'fg2'|'muted'|'accent', dir, gap, lh, maxLines }
  *        { rule: true }
  */
-export async function renderShot(blocks, { footer = '' } = {}) {
+export async function renderShot(blocks, { footer = '', maxLines = MAX_LINES } = {}) {
   blocks = blocks.map(b => (b && typeof b.text === 'string' ? { ...b, text: zhOut(b.text) } : b));
   footer = zhOut(footer);
   const t = theme();
@@ -140,7 +140,7 @@ export async function renderShot(blocks, { footer = '' } = {}) {
   try { await Promise.all(blocks.filter(b => b.text).map(b => document.fonts.load(font(b), b.text.slice(0, 200)))); } catch {}
   const probe = document.createElement('canvas').getContext('2d');
   const inner = W - PAD * 2;
-  let y = PAD + 40, budget = MAX_LINES;
+  let y = PAD + 40, budget = maxLines == null ? MAX_LINES : maxLines;
   const ops = [];
   for (const b of blocks) {
     if (b.rule) { y += 6; ops.push({ rule: true, y }); y += 10; continue; }
@@ -151,7 +151,7 @@ export async function renderShot(blocks, { footer = '' } = {}) {
       let ml = wrapMarked(probe, b.text, inner);
       const cap = Math.min(b.maxLines || Infinity, budget);
       if (ml.length > cap) ml = ml.slice(0, cap);
-      budget -= ml.length;
+      if (Number.isFinite(budget)) budget -= ml.length;
       const lh = Math.round((b.size || 15) * (b.lh || 1.6));
       y += b.gap ?? 4;
       for (const u of ml) { ops.push({ b, text: u.map(x => x.t).join('').trimEnd(), y: y + Math.round(lh * 0.75), runs: markRuns(probe, u, b.marks) }); y += lh; }
@@ -160,16 +160,20 @@ export async function renderShot(blocks, { footer = '' } = {}) {
     let lines = wrap(probe, b.text, inner);
     const cap = Math.min(b.maxLines || Infinity, budget);
     if (lines.length > cap) { lines = lines.slice(0, cap); lines[cap - 1] = lines[cap - 1].replace(/.{0,2}$/u, '…'); }
-    budget -= lines.length;
+    if (Number.isFinite(budget)) budget -= lines.length;
     const lh = Math.round((b.size || 15) * (b.lh || 1.6));
     y += b.gap ?? 4;
     for (const l of lines) { ops.push({ b, text: l, y: y + Math.round(lh * 0.75) }); y += lh; }
   }
   const H = y + PAD + 34;
+  let scale = SCALE;
+  if (H * scale > MAX_CANVAS_H) scale = 2;
+  if (H * scale > MAX_CANVAS_H) scale = 1.5;
+  if (H * scale > MAX_CANVAS_H) scale = Math.max(1, MAX_CANVAS_H / H);
   const c = document.createElement('canvas');
-  c.width = W * SCALE; c.height = Math.ceil(H * SCALE);
+  c.width = Math.round(W * scale); c.height = Math.min(MAX_CANVAS_H, Math.ceil(H * scale));
   const ctx = c.getContext('2d');
-  ctx.scale(SCALE, SCALE);
+  ctx.scale(scale, scale);
   ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H);
   // header band: app name in gold on navy (the app's chrome colours)
   ctx.fillStyle = t.chrome; ctx.fillRect(0, 0, W, 34);
@@ -215,10 +219,10 @@ export async function shareCanvas(canvas, name, title) {
 }
 
 /** Render + share with a busy state on the button. */
-export async function shotAndShare(btn, blocks, { footer, name, title }) {
+export async function shotAndShare(btn, blocks, { footer, name, title, maxLines }) {
   if (btn?.dataset.busy) return;
   if (btn) btn.dataset.busy = '1';
-  try { return await shareCanvas(await renderShot(blocks, { footer }), name, title); }
+  try { return await shareCanvas(await renderShot(blocks, { footer, maxLines }), name, title); }
   catch { toast(t('無法產生圖片', 'Unable to generate image')); return null; }
   finally { if (btn) delete btn.dataset.busy; }
 }
