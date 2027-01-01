@@ -3,7 +3,7 @@
 name: morning-revival
 on:
   schedule:
-    - cron: '5 16,19,22 * * *' # 台北 00:05、03:05、06:05
+    - cron: '5 22 * * *' # 台北 06:05
   workflow_dispatch:
 permissions:
   contents: write
