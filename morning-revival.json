@@ -2,6 +2,109 @@
  "version": 1,
  "weeks": [
   {
+   "weekStart": "2026-12-28",
+   "week": "第二週",
+   "weekTitle": "雅歌的第二階段&mdash; 蒙呼召藉與十字架合一脫離己",
+   "training": "二○二六年、感恩節國際相調特會『雅歌中所描繪的得勝生活』",
+   "days": {
+    "1": [
+     {
+      "label": "歌二14",
+      "book": "Song",
+      "ch": 2,
+      "v": 14
+     },
+     {
+      "label": "詩四五1",
+      "book": "Ps",
+      "ch": 45,
+      "v": 1
+     }
+    ],
+    "2": [
+     {
+      "label": "歌二10~13",
+      "book": "Song",
+      "ch": 2,
+      "v": 10,
+      "v2": 13
+     }
+    ],
+    "3": [
+     {
+      "label": "歌二8~9",
+      "book": "Song",
+      "ch": 2,
+      "v": 8,
+      "v2": 9
+     },
+     {
+      "label": "腓三10",
+      "book": "Phil",
+      "ch": 3,
+      "v": 10
+     }
+    ],
+    "4": [
+     {
+      "label": "約十一25",
+      "book": "John",
+      "ch": 11,
+      "v": 25
+     },
+     {
+      "label": "羅八13",
+      "book": "Rom",
+      "ch": 8,
+      "v": 13
+     },
+     {
+      "label": "羅八16",
+      "book": "Rom",
+      "ch": 8,
+      "v": 16
+     }
+    ],
+    "5": [
+     {
+      "label": "太二六39",
+      "book": "Matt",
+      "ch": 26,
+      "v": 39
+     },
+     {
+      "label": "弗四2~3",
+      "book": "Eph",
+      "ch": 4,
+      "v": 2,
+      "v2": 3
+     }
+    ],
+    "6": [
+     {
+      "label": "加六17",
+      "book": "Gal",
+      "ch": 6,
+      "v": 17
+     },
+     {
+      "label": "出十五25",
+      "book": "Exod",
+      "ch": 15,
+      "v": 25
+     },
+     {
+      "label": "出十五26",
+      "book": "Exod",
+      "ch": 15,
+      "v": 26
+     }
+    ]
+   },
+   "by": "tamsui",
+   "hash": "243e8cab"
+  },
+  {
    "weekStart": "2026-12-21",
    "week": "",
    "weekTitle": "",
@@ -93,128 +196,21 @@
    },
    "by": "taipei+tamsui",
    "hash": "e6580360"
-  },
-  {
-   "weekStart": "2026-11-16",
-   "week": "第五週",
-   "weekTitle": "過享受恩典的生活，使神喜悅",
-   "training": "二○二六年、九月秋季國際長老及負責弟兄訓練『亞伯拉罕、以撒、雅各的神』",
-   "days": {
-    "1": [
-     {
-      "label": "創二五5",
-      "book": "Gen",
-      "ch": 25,
-      "v": 5
-     },
-     {
-      "label": "創二六12",
-      "book": "Gen",
-      "ch": 26,
-      "v": 12
-     },
-     {
-      "label": "林前十五10",
-      "book": "1Cor",
-      "ch": 15,
-      "v": 10
-     }
-    ],
-    "2": [
-     {
-      "label": "創十七1",
-      "book": "Gen",
-      "ch": 17,
-      "v": 1
-     },
-     {
-      "label": "創十八14",
-      "book": "Gen",
-      "ch": 18,
-      "v": 14
-     }
-    ],
-    "3": [
-     {
-      "label": "加六18",
-      "book": "Gal",
-      "ch": 6,
-      "v": 18
-     },
-     {
-      "label": "彼後三18",
-      "book": "2Pet",
-      "ch": 3,
-      "v": 18
-     },
-     {
-      "label": "彼前五10",
-      "book": "1Pet",
-      "ch": 5,
-      "v": 10
-     }
-    ],
-    "4": [
-     {
-      "label": "來四16",
-      "book": "Heb",
-      "ch": 4,
-      "v": 16
-     },
-     {
-      "label": "啓二二1",
-      "book": "Rev",
-      "ch": 22,
-      "v": 1
-     }
-    ],
-    "5": [
-     {
-      "label": "創二六13",
-      "book": "Gen",
-      "ch": 26,
-      "v": 13
-     },
-     {
-      "label": "約一16～17",
-      "book": "John",
-      "ch": 1,
-      "v": 16,
-      "v2": 17
-     }
-    ],
-    "6": [
-     {
-      "label": "創二六24～25",
-      "book": "Gen",
-      "ch": 26,
-      "v": 24,
-      "v2": 25
-     }
-    ]
-   },
-   "by": "taipei+tamsui",
-   "hash": "849e7c76"
   }
  ],
  "meta": {
   "primary": "https://www.churchintaipei.org/pursuit",
   "fallback": "https://churchintamsui.wixsite.com/index/morning-revival",
   "taipei": {
-   "ok": true,
-   "range": "12/21～12/27",
-   "week": "",
-   "title": "感恩節國際相調特會信息 第一篇"
+   "ok": false
   },
   "tamsui": {
    "ok": true,
-   "week": "第一週",
-   "weekTitle": "雅歌的第一階段&mdash;受吸引追求基督以得滿足"
+   "week": "第二週",
+   "weekTitle": "雅歌的第二階段&mdash; 蒙呼召藉與十字架合一脫離己"
   },
-  "match": false,
-  "diff": [
-   "週別不同：台北 （12/21～12/27），淡水 第一週；以台北為準，淡水經文未套用"
-  ],
+  "match": null,
+  "diff": [],
   "warnings": []
  }
 }
